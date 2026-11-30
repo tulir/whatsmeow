@@ -7,6 +7,7 @@
 package whatsmeow
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -158,7 +159,8 @@ func (cli *Client) DownloadThumbnail(ctx context.Context, msg DownloadableThumbn
 		encSHA256 := msg.GetThumbnailEncSHA256()
 		mediaKey := msg.GetMediaKey()
 		// TODO more proper check for unencrypted media? (also Download and DownloadToFile)
-		if encSHA256 == nil && mediaKey != nil {
+		if encSHA256 == nil || bytes.Equal(encSHA256, msg.GetThumbnailSHA256()) {
+			encSHA256 = nil
 			mediaKey = nil
 		}
 		return cli.DownloadMediaWithPath(
@@ -224,7 +226,8 @@ func (cli *Client) Download(ctx context.Context, msg DownloadableMessage) ([]byt
 	encSHA256 := msg.GetFileEncSHA256()
 	mediaKey := msg.GetMediaKey()
 	// TODO more proper check for unencrypted media? (also DownloadToFile)
-	if encSHA256 == nil && mediaKey != nil {
+	if encSHA256 == nil || bytes.Equal(encSHA256, msg.GetFileSHA256()) {
+		encSHA256 = nil
 		mediaKey = nil
 	}
 	return cli.DownloadMediaWithPath(
