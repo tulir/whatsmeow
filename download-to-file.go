@@ -128,6 +128,9 @@ func (cli *Client) downloadAndDecryptToFile(
 	fileEncSHA256, fileSHA256 []byte,
 	file File,
 ) error {
+	if len(mediaKey) == 0 {
+		mediaKey, fileEncSHA256 = nil, nil
+	}
 	iv, cipherKey, macKey, _ := getMediaKeys(mediaKey, appInfo)
 	hasher := sha256.New()
 	if mac, err := cli.downloadPossiblyEncryptedMediaWithRetriesToFile(ctx, url, fileEncSHA256, file); err != nil {
