@@ -57,20 +57,29 @@ type phoneLinkingCache struct {
 }
 
 func generateCompanionEphemeralKey() (ephemeralKeyPair *keys.KeyPair, ephemeralKey []byte, encodedLinkingCode string) {
+	linkingCode := linkingBase32.EncodeToString(random.Bytes(5))
+	return generateCompanionEphemeralKeyWithCode(linkingCode)
+}
+
+// generateCompanionEphemeralKeyWithCode creates the wrapped companion key using
+// the exact code that the user will enter on the primary phone. WhatsApp derives
+// the same PBKDF2 key from this visible code when it wraps the primary ephemeral key.
+func generateCompanionEphemeralKeyWithCode(code string) (ephemeralKeyPair *keys.KeyPair, ephemeralKey []byte, err error) {
 	ephemeralKeyPair = keys.NewKeyPair()
 	salt := random.Bytes(32)
 	iv := random.Bytes(16)
-	linkingCode := random.Bytes(5)
-	encodedLinkingCode = linkingBase32.EncodeToString(linkingCode)
-	linkCodeKey := pbkdf2.Key([]byte(encodedLinkingCode), salt, 2<<16, 32, sha256.New)
-	linkCipherBlock, _ := aes.NewCipher(linkCodeKey)
-	encryptedPubkey := ephemeralKeyPair.Pub[:]
-	cipher.NewCTR(linkCipherBlock, iv).XORKeyStream(encryptedPubkey, encryptedPubkey)
+	linkCodeKey := pbkdf2.Key([]byte(code), salt, 2<<16, 32, sha256.New)
+	linkCipherBlock, err := aes.NewCipher(linkCodeKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	encryptedPubkey := make([]byte, len(ephemeralKeyPair.Pub))
+	cipher.NewCTR(linkCipherBlock, iv).XORKeyStream(encryptedPubkey, ephemeralKeyPair.Pub[:])
 	ephemeralKey = make([]byte, 80)
 	copy(ephemeralKey[0:32], salt)
 	copy(ephemeralKey[32:48], iv)
 	copy(ephemeralKey[48:80], encryptedPubkey)
-	return
+	return ephemeralKeyPair, ephemeralKey, nil
 }
 
 // PairPhone generates a pairing code that can be used to link to a phone without scanning a QR code.
@@ -90,10 +99,32 @@ func generateCompanionEphemeralKey() (ephemeralKeyPair *keys.KeyPair, ephemeralK
 //
 // See https://faq.whatsapp.com/1324084875126592 for more info
 func (cli *Client) PairPhone(ctx context.Context, phone string, showPushNotification bool, clientType PairClientType, clientDisplayName string) (string, error) {
+	return cli.PairPhoneWithCode(ctx, phone, "", showPushNotification, clientType, clientDisplayName)
+}
+
+// PairPhoneWithCode starts phone-number pairing with a caller-selected eight-character
+// alphanumeric code. An empty code preserves the upstream cryptographically-random code.
+func (cli *Client) PairPhoneWithCode(ctx context.Context, phone, customCode string, showPushNotification bool, clientType PairClientType, clientDisplayName string) (string, error) {
 	if cli == nil {
 		return "", ErrClientIsNil
 	}
-	ephemeralKeyPair, ephemeralKey, encodedLinkingCode := generateCompanionEphemeralKey()
+	encodedLinkingCode := strings.ToUpper(strings.TrimSpace(customCode))
+	if encodedLinkingCode == "" {
+		encodedLinkingCode = linkingBase32.EncodeToString(random.Bytes(5))
+	} else {
+		if len(encodedLinkingCode) != 8 {
+			return "", fmt.Errorf("custom pairing code must be exactly 8 letters or numbers")
+		}
+		for _, ch := range encodedLinkingCode {
+			if !((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) {
+				return "", fmt.Errorf("custom pairing code must be exactly 8 letters or numbers")
+			}
+		}
+	}
+	ephemeralKeyPair, ephemeralKey, err := generateCompanionEphemeralKeyWithCode(encodedLinkingCode)
+	if err != nil {
+		return "", fmt.Errorf("generate custom pairing payload: %w", err)
+	}
 	phone = notNumbers.ReplaceAllString(phone, "")
 	if len(phone) <= 6 {
 		return "", ErrPhoneNumberTooShort
