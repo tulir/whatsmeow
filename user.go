@@ -893,7 +893,7 @@ func (cli *Client) usync(ctx context.Context, jids []types.JID, mode, context st
 		case types.LegacyUserServer:
 			userList[i].Content = []waBinary.Node{{
 				Tag:     "contact",
-				Content: jid.String(),
+				Content: jid.User,
 			}}
 		case types.DefaultUserServer, types.HiddenUserServer:
 			// NOTE: You can pass in an LID with a JID (<lid jid=...> user node)
