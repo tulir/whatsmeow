@@ -57,8 +57,13 @@ type phoneLinkingCache struct {
 }
 
 func generateCompanionEphemeralKey() (ephemeralKeyPair *keys.KeyPair, ephemeralKey []byte, encodedLinkingCode string) {
-	linkingCode := linkingBase32.EncodeToString(random.Bytes(5))
-	return generateCompanionEphemeralKeyWithCode(linkingCode)
+	encodedLinkingCode = linkingBase32.EncodeToString(random.Bytes(5))
+	var err error
+	ephemeralKeyPair, ephemeralKey, err = generateCompanionEphemeralKeyWithCode(encodedLinkingCode)
+	if err != nil {
+		return nil, nil, ""
+	}
+	return ephemeralKeyPair, ephemeralKey, encodedLinkingCode
 }
 
 // generateCompanionEphemeralKeyWithCode creates the wrapped companion key using
