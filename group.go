@@ -57,12 +57,14 @@ type ReqCreateGroup struct {
 // See ReqCreateGroup for parameters.
 func (cli *Client) CreateGroup(ctx context.Context, req ReqCreateGroup) (*types.GroupInfo, error) {
 	participantNodes := make([]waBinary.Node, len(req.Participants), len(req.Participants)+2)
-	participantNodes = append(participantNodes, waBinary.Node{
-		Tag:     "member_add_mode",
-		Content: string(cmp.Or(req.MemberAddMode, types.GroupMemberAddModeAllMember)),
-	})
+	// Plain-group default nodes (member_add_mode, ephemeral, membership_approval_mode,
+	// member_share_group_history_mode) must not be sent when creating a community:
+	// the server rejects the create IQ with 400 bad-request.
 	if !req.IsParent {
 		participantNodes = append(participantNodes, waBinary.Node{
+			Tag:     "member_add_mode",
+			Content: string(cmp.Or(req.MemberAddMode, types.GroupMemberAddModeAllMember)),
+		}, waBinary.Node{
 			Tag:     "member_share_group_history_mode",
 			Content: string(cmp.Or(req.MemberShareGroupHistoryMode, types.GroupMemberShareGroupHistoryModeAllMember)),
 		})
@@ -104,6 +106,10 @@ func (cli *Client) CreateGroup(ctx context.Context, req ReqCreateGroup) (*types.
 			Attrs: waBinary.Attrs{
 				"default_membership_approval_mode": req.DefaultMembershipApprovalMode,
 			},
+		}, waBinary.Node{
+			// Official clients send this when creating a community, and the server
+			// then creates the community's general chat alongside it.
+			Tag: "create_general_chat",
 		})
 	} else if !req.LinkedParentJID.IsEmpty() {
 		participantNodes = append(participantNodes, waBinary.Node{
@@ -117,31 +123,33 @@ func (cli *Client) CreateGroup(ctx context.Context, req ReqCreateGroup) (*types.
 	if req.IsAnnounce {
 		participantNodes = append(participantNodes, waBinary.Node{Tag: "announcement"})
 	}
-	if req.IsEphemeral {
+	if !req.IsParent {
+		if req.IsEphemeral {
+			participantNodes = append(participantNodes, waBinary.Node{
+				Tag: "ephemeral",
+				Attrs: waBinary.Attrs{
+					"expiration": req.DisappearingTimer,
+					"trigger":    "1", // TODO what's this?
+				},
+			})
+		} else {
+			participantNodes = append(participantNodes, waBinary.Node{
+				Tag:   "ephemeral",
+				Attrs: waBinary.Attrs{"expiration": 0},
+			})
+		}
+		approvalState := "off"
+		if req.IsJoinApprovalRequired {
+			approvalState = "on"
+		}
 		participantNodes = append(participantNodes, waBinary.Node{
-			Tag: "ephemeral",
-			Attrs: waBinary.Attrs{
-				"expiration": req.DisappearingTimer,
-				"trigger":    "1", // TODO what's this?
-			},
-		})
-	} else {
-		participantNodes = append(participantNodes, waBinary.Node{
-			Tag:   "ephemeral",
-			Attrs: waBinary.Attrs{"expiration": 0},
+			Tag: "membership_approval_mode",
+			Content: []waBinary.Node{{
+				Tag:   "group_join",
+				Attrs: waBinary.Attrs{"state": approvalState},
+			}},
 		})
 	}
-	approvalState := "off"
-	if req.IsJoinApprovalRequired {
-		approvalState = "on"
-	}
-	participantNodes = append(participantNodes, waBinary.Node{
-		Tag: "membership_approval_mode",
-		Content: []waBinary.Node{{
-			Tag:   "group_join",
-			Attrs: waBinary.Attrs{"state": approvalState},
-		}},
-	})
 	createAttrs := waBinary.Attrs{}
 	if req.Name != "" {
 		createAttrs["subject"] = req.Name
