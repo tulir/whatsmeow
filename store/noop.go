@@ -312,3 +312,23 @@ func (n *NoopStore) GetOutgoingEvent(ctx context.Context, chatJID, altChatJID ty
 func (n *NoopStore) AddOutgoingEvent(ctx context.Context, chatJID types.JID, id types.MessageID, format string, plaintext []byte) error {
 	return nil
 }
+
+func (n *NoopStore) PutBotOrphan(ctx context.Context, chat types.JID, rootID, id types.MessageID, stanza []byte) error {
+	return n.Error
+}
+
+func (n *NoopStore) GetBotOrphans(ctx context.Context, chat types.JID, rootID types.MessageID) ([][]byte, error) {
+	return nil, n.Error
+}
+
+func (n *NoopStore) GetBotOrphanRoots(ctx context.Context, chat types.JID) ([]types.MessageID, error) {
+	return nil, n.Error
+}
+
+func (n *NoopStore) DeleteBotOrphan(ctx context.Context, chat types.JID, rootID, id types.MessageID) error {
+	return n.Error
+}
+
+func (n *NoopStore) DeleteOldBotOrphans(ctx context.Context) error {
+	return nil
+}

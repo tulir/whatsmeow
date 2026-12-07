@@ -1126,3 +1126,51 @@ func (s *SQLStore) DeleteOldOutgoingEvents(ctx context.Context) error {
 	_, err := s.db.Exec(ctx, deleteOldOutgoingEventsQuery, s.JID, time.Now().Add(-7*24*time.Hour).UnixMilli())
 	return err
 }
+
+const (
+	putBotOrphanQuery = `
+		INSERT INTO whatsmeow_bot_orphan_buffer (our_jid, chat_jid, root_id, message_id, stanza, timestamp)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (our_jid, chat_jid, root_id, message_id) DO NOTHING
+	`
+	getBotOrphansQuery = `
+		SELECT stanza FROM whatsmeow_bot_orphan_buffer WHERE our_jid=$1 AND chat_jid=$2 AND root_id=$3
+		ORDER BY timestamp, message_id
+	`
+	getBotOrphanRootsQuery = `
+		SELECT DISTINCT root_id FROM whatsmeow_bot_orphan_buffer WHERE our_jid=$1 AND chat_jid=$2
+	`
+	deleteBotOrphanQuery = `
+		DELETE FROM whatsmeow_bot_orphan_buffer WHERE our_jid=$1 AND chat_jid=$2 AND root_id=$3 AND message_id=$4
+	`
+	deleteOldBotOrphansQuery = `
+		DELETE FROM whatsmeow_bot_orphan_buffer WHERE our_jid=$1 AND timestamp < $2
+	`
+)
+
+func (s *SQLStore) PutBotOrphan(ctx context.Context, chat types.JID, rootID, id types.MessageID, stanza []byte) error {
+	_, err := s.db.Exec(ctx, putBotOrphanQuery, s.JID, chat, rootID, id, stanza, time.Now().UnixMilli())
+	return err
+}
+
+func (s *SQLStore) GetBotOrphans(ctx context.Context, chat types.JID, rootID types.MessageID) ([][]byte, error) {
+	return dbutil.ConvertRowFn[[]byte](dbutil.ScanSingleColumn[[]byte]).
+		NewRowIter(s.db.Query(ctx, getBotOrphansQuery, s.JID, chat, rootID)).
+		AsList()
+}
+
+func (s *SQLStore) GetBotOrphanRoots(ctx context.Context, chat types.JID) ([]types.MessageID, error) {
+	return dbutil.ConvertRowFn[types.MessageID](dbutil.ScanSingleColumn[types.MessageID]).
+		NewRowIter(s.db.Query(ctx, getBotOrphanRootsQuery, s.JID, chat)).
+		AsList()
+}
+
+func (s *SQLStore) DeleteBotOrphan(ctx context.Context, chat types.JID, rootID, id types.MessageID) error {
+	_, err := s.db.Exec(ctx, deleteBotOrphanQuery, s.JID, chat, rootID, id)
+	return err
+}
+
+func (s *SQLStore) DeleteOldBotOrphans(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, deleteOldBotOrphansQuery, s.JID, time.Now().Add(-7*24*time.Hour).UnixMilli())
+	return err
+}

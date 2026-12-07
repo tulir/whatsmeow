@@ -8,6 +8,7 @@ package whatsmeow
 
 import (
 	"bytes"
+	"cmp"
 	"compress/zlib"
 	"context"
 	"crypto/sha256"
@@ -16,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"time"
 
@@ -361,35 +363,7 @@ func (cli *Client) decryptMessages(ctx context.Context, info *types.MessageInfo,
 		} else if info.IsGroup && encType == "skmsg" {
 			decrypted, ciphertextHash, err = cli.decryptGroupMsg(ctx, &child, senderEncryptionJID, info.Chat, info.Timestamp)
 		} else if encType == "msmsg" && info.Sender.IsBot() {
-			targetSenderJID := info.MsgMetaInfo.TargetSender
-			if targetSenderJID.User == "" {
-				if info.Sender.Server == types.BotServer {
-					targetSenderJID = cli.getOwnLID()
-				} else {
-					targetSenderJID = cli.getOwnID()
-				}
-			}
-			decryptMessageID := info.ID
-			if (info.MsgBotInfo.EditType == types.EditTypeInner || info.MsgBotInfo.EditType == types.EditTypeLast) && info.MsgBotInfo.EditTargetID != "" {
-				decryptMessageID = info.MsgBotInfo.EditTargetID
-			}
-			var msMsg waE2E.MessageSecretMessage
-			var messageSecret []byte
-			if messageSecret, _, err = cli.Store.MsgSecrets.GetMessageSecret(ctx, info.Chat, targetSenderJID, info.MsgMetaInfo.TargetID); err != nil {
-				err = fmt.Errorf("failed to get message secret for %s: %v", info.MsgMetaInfo.TargetID, err)
-			} else if messageSecret == nil {
-				err = fmt.Errorf("message secret for %s not found", info.MsgMetaInfo.TargetID)
-			} else if err = proto.Unmarshal(child.Content.([]byte), &msMsg); err != nil {
-				err = fmt.Errorf("failed to unmarshal MessageSecretMessage protobuf: %v", err)
-			} else {
-				decrypted, err = cli.decryptBotMessage(ctx, messageSecret, &msMsg, decryptMessageID, targetSenderJID, info)
-				if err != nil && decryptMessageID != info.ID {
-					decrypted, err = cli.decryptBotMessage(ctx, messageSecret, &msMsg, info.ID, targetSenderJID, info)
-					if err == nil {
-						cli.Log.Debugf("Decrypted bot message %s using own ID instead of edit target ID %s", info.ID, decryptMessageID)
-					}
-				}
-			}
+			decrypted, ciphertextHash, err = cli.decryptBotMsg(ctx, &child, info)
 		} else {
 			cli.Log.Warnf("Unhandled encrypted message (type %s) from %s", encType, info.SourceString())
 			continue
@@ -401,6 +375,11 @@ func (cli *Client) decryptMessages(ctx context.Context, info *types.MessageInfo,
 		} else if errors.Is(err, signalerror.ErrOldCounter) {
 			cli.Log.Warnf("Ignoring message %s from %s: %v", info.ID, info.SourceString(), err)
 			continue
+		} else if errors.Is(err, ErrOriginalMessageSecretNotFound) && cli.storeBotOrphan(ctx, info, node) {
+			cli.backgroundIfAsyncAck(func() {
+				cli.sendAck(ctx, node, 0)
+			})
+			return
 		} else if err != nil && encType == "msmsg" && info.Chat == types.MetaAISideChatJID {
 			cli.Log.Debugf("Ignoring undecryptable message %s in Meta AI side chat: %v", info.ID, err)
 			cli.backgroundIfAsyncAck(func() {
@@ -661,6 +640,50 @@ func (cli *Client) decryptGroupMsg(ctx context.Context, child *waBinary.Node, fr
 		return nil, nil, fmt.Errorf("failed to decrypt group message: %w", err)
 	}
 	plaintext, err = unpadMessage(plaintext, child.AttrGetter().Int("v"))
+	if err != nil {
+		return nil, nil, err
+	}
+	return plaintext, &ciphertextHash, nil
+}
+
+func (cli *Client) decryptBotMsg(ctx context.Context, child *waBinary.Node, info *types.MessageInfo) ([]byte, *[32]byte, error) {
+	content, ok := child.Content.([]byte)
+	if !ok {
+		return nil, nil, fmt.Errorf("message content is not a byte slice")
+	}
+	var msMsg waE2E.MessageSecretMessage
+	err := proto.Unmarshal(content, &msMsg)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to unmarshal MessageSecretMessage protobuf: %w", err)
+	}
+	targetSenderJID := info.MsgMetaInfo.TargetSender
+	if targetSenderJID.User == "" {
+		if info.Sender.Server == types.BotServer {
+			targetSenderJID = cli.getOwnLID()
+		} else {
+			targetSenderJID = cli.getOwnID()
+		}
+	}
+	decryptMessageID := info.ID
+	if (info.MsgBotInfo.EditType == types.EditTypeInner || info.MsgBotInfo.EditType == types.EditTypeLast) && info.MsgBotInfo.EditTargetID != "" {
+		decryptMessageID = info.MsgBotInfo.EditTargetID
+	}
+	messageSecret, _, err := cli.Store.MsgSecrets.GetMessageSecret(ctx, info.Chat, targetSenderJID, info.MsgMetaInfo.TargetID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get message secret for %s: %w", info.MsgMetaInfo.TargetID, err)
+	} else if messageSecret == nil {
+		return nil, nil, fmt.Errorf("%w for %s", ErrOriginalMessageSecretNotFound, info.MsgMetaInfo.TargetID)
+	}
+	plaintext, ciphertextHash, err := cli.bufferedDecrypt(ctx, content, info.Timestamp, func(decryptCtx context.Context) ([]byte, error) {
+		pt, innerErr := cli.decryptBotMessage(decryptCtx, messageSecret, &msMsg, decryptMessageID, targetSenderJID, info)
+		if innerErr != nil && decryptMessageID != info.ID {
+			pt, innerErr = cli.decryptBotMessage(decryptCtx, messageSecret, &msMsg, info.ID, targetSenderJID, info)
+			if innerErr == nil {
+				cli.Log.Debugf("Decrypted bot message %s using own ID instead of edit target ID %s", info.ID, decryptMessageID)
+			}
+		}
+		return pt, innerErr
+	}, "msmsg", info.Sender.String())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -978,6 +1001,7 @@ func (cli *Client) processProtocolParts(ctx context.Context, info *types.Message
 func (cli *Client) storeMessageSecret(ctx context.Context, info *types.MessageInfo, msg *waE2E.Message) {
 	if msgSecret := msg.GetMessageContextInfo().GetMessageSecret(); len(msgSecret) > 0 {
 		targetChat := info.Chat
+		var isRootSecret bool
 		dsm := msg
 		if msg.GetDeviceSentMessage().GetMessage() != nil {
 			dsm = msg.GetDeviceSentMessage().GetMessage()
@@ -989,14 +1013,149 @@ func (cli *Client) storeMessageSecret(ctx context.Context, info *types.MessageIn
 				cli.Log.Warnf("Failed to parse chat JID %s from root secret distribute message: %v", targetChatJID, err)
 				return
 			}
+			isRootSecret = true
 		}
 		err := cli.Store.MsgSecrets.PutMessageSecret(ctx, targetChat, info.Sender, info.ID, msgSecret)
 		if err != nil {
 			cli.Log.Errorf("Failed to store message secret key for %s: %v", info.ID, err)
 		} else {
 			cli.Log.Debugf("Stored message secret key for %s/%s/%s", info.Chat, info.Sender, info.ID)
+			if isRootSecret && cli.EnableBotOrphanBuffer {
+				go cli.replayBotOrphans(context.WithoutCancel(ctx), targetChat, info.ID)
+			}
 		}
 	}
+}
+
+func (cli *Client) storeBotOrphan(ctx context.Context, info *types.MessageInfo, node *waBinary.Node) bool {
+	if !cli.EnableBotOrphanBuffer || info.Chat != types.MuseJID || info.MsgMetaInfo.TargetID == "" {
+		return false
+	}
+	stanza, err := waBinary.Marshal(*node)
+	if err == nil {
+		err = cli.Store.EventBuffer.PutBotOrphan(ctx, info.Chat, info.MsgMetaInfo.TargetID, info.ID, stanza)
+	}
+	if err != nil {
+		cli.Log.Errorf("Failed to store bot message %s waiting for root secret %s: %v", info.ID, info.MsgMetaInfo.TargetID, err)
+		return false
+	}
+	cli.Log.Debugf("Stored bot message %s from %s until root secret %s is available", info.ID, info.SourceString(), info.MsgMetaInfo.TargetID)
+	go cli.replayBotOrphans(context.WithoutCancel(ctx), info.Chat, info.MsgMetaInfo.TargetID)
+	return true
+}
+
+func (cli *Client) replayStoredBotOrphans(ctx context.Context) {
+	rootIDs, err := cli.Store.EventBuffer.GetBotOrphanRoots(ctx, types.MuseJID)
+	if err != nil {
+		cli.Log.Errorf("Failed to get root secrets of buffered bot messages: %v", err)
+		return
+	}
+	cli.replayBotOrphans(ctx, types.MuseJID, rootIDs...)
+}
+
+type botOrphan struct {
+	node *waBinary.Node
+	info *types.MessageInfo
+}
+
+func botEditRank(editType types.BotEditType) int {
+	switch editType {
+	case types.EditTypeFirst, types.EditTypeFull:
+		return 0
+	case types.EditTypeInner:
+		return 1
+	case types.EditTypeLast:
+		return 2
+	default:
+		return 3
+	}
+}
+
+func (cli *Client) replayBotOrphans(ctx context.Context, chat types.JID, rootIDs ...types.MessageID) {
+	cli.botOrphanLock.Lock()
+	defer cli.botOrphanLock.Unlock()
+	if time.Since(cli.lastBotOrphanClear) > 12*time.Hour {
+		cli.lastBotOrphanClear = time.Now()
+		err := cli.Store.EventBuffer.DeleteOldBotOrphans(ctx)
+		if err != nil {
+			cli.Log.Warnf("Failed to delete old buffered bot messages: %v", err)
+		}
+	}
+	for _, rootID := range rootIDs {
+		secret, _, err := cli.Store.MsgSecrets.GetMessageSecret(ctx, chat, cli.getOwnLID(), rootID)
+		if err != nil {
+			cli.Log.Errorf("Failed to get root secret %s for buffered bot messages: %v", rootID, err)
+			continue
+		} else if secret == nil {
+			continue
+		}
+		stanzas, err := cli.Store.EventBuffer.GetBotOrphans(ctx, chat, rootID)
+		if err != nil {
+			cli.Log.Errorf("Failed to get bot messages waiting for root secret %s: %v", rootID, err)
+			continue
+		}
+		orphans := make([]botOrphan, 0, len(stanzas))
+		for _, stanza := range stanzas {
+			data, err := waBinary.Unpack(stanza)
+			var node *waBinary.Node
+			if err == nil {
+				node, err = waBinary.Unmarshal(data)
+			}
+			var info *types.MessageInfo
+			if err == nil {
+				info, err = cli.parseMessageInfo(node)
+			}
+			if err != nil {
+				cli.Log.Warnf("Failed to parse bot message waiting for root secret %s: %v", rootID, err)
+				continue
+			}
+			orphans = append(orphans, botOrphan{node: node, info: info})
+		}
+		slices.SortStableFunc(orphans, func(a, b botOrphan) int {
+			return cmp.Or(
+				cmp.Compare(botEditRank(a.info.MsgBotInfo.EditType), botEditRank(b.info.MsgBotInfo.EditType)),
+				a.info.MsgBotInfo.EditSenderTimestampMS.Compare(b.info.MsgBotInfo.EditSenderTimestampMS),
+			)
+		})
+		for _, orphan := range orphans {
+			cli.Log.Debugf("Replaying bot message %s after receiving root secret %s", orphan.info.ID, rootID)
+			if !cli.replayBotOrphan(ctx, orphan.info, orphan.node) {
+				continue
+			}
+			err = cli.Store.EventBuffer.DeleteBotOrphan(ctx, chat, rootID, orphan.info.ID)
+			if err != nil {
+				cli.Log.Errorf("Failed to delete replayed bot message %s: %v", orphan.info.ID, err)
+			}
+		}
+	}
+}
+
+func (cli *Client) replayBotOrphan(ctx context.Context, info *types.MessageInfo, node *waBinary.Node) bool {
+	child := node.GetChildByTag("enc")
+	decrypted, ciphertextHash, err := cli.decryptBotMsg(ctx, &child, info)
+	if errors.Is(err, ErrEventAlreadyProcessed) {
+		return true
+	} else if err != nil {
+		cli.Log.Warnf("Error decrypting buffered bot message %s: %v", info.ID, err)
+		return false
+	}
+	var msg waE2E.Message
+	err = proto.Unmarshal(decrypted, &msg)
+	if err != nil {
+		cli.Log.Warnf("Error unmarshaling buffered bot message %s: %v", info.ID, err)
+		return true
+	}
+	if cli.handleDecryptedMessage(ctx, info, &msg, 0) {
+		cli.Log.Warnf("Handler for buffered bot message %s failed", info.ID)
+		return false
+	}
+	if cli.EnableDecryptedEventBuffer {
+		err = cli.Store.EventBuffer.ClearBufferedEventPlaintext(ctx, *ciphertextHash)
+		if err != nil {
+			cli.Log.Warnf("Failed to clear buffered event plaintext for %s: %v", info.ID, err)
+		}
+	}
+	return true
 }
 
 func (cli *Client) storeHistoricalMessageSecrets(ctx context.Context, conversations []*waHistorySync.Conversation) {

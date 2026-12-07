@@ -367,6 +367,10 @@ func (int *DangerousInternalClient) DecryptGroupMsg(ctx context.Context, child *
 	return int.c.decryptGroupMsg(ctx, child, from, chat, serverTS)
 }
 
+func (int *DangerousInternalClient) DecryptBotMsg(ctx context.Context, child *waBinary.Node, info *types.MessageInfo) ([]byte, *[32]byte, error) {
+	return int.c.decryptBotMsg(ctx, child, info)
+}
+
 func (int *DangerousInternalClient) HandleSenderKeyDistributionMessage(ctx context.Context, chat, from types.JID, axolotlSKDM []byte) {
 	int.c.handleSenderKeyDistributionMessage(ctx, chat, from, axolotlSKDM)
 }
@@ -393,6 +397,22 @@ func (int *DangerousInternalClient) ProcessProtocolParts(ctx context.Context, in
 
 func (int *DangerousInternalClient) StoreMessageSecret(ctx context.Context, info *types.MessageInfo, msg *waE2E.Message) {
 	int.c.storeMessageSecret(ctx, info, msg)
+}
+
+func (int *DangerousInternalClient) StoreBotOrphan(ctx context.Context, info *types.MessageInfo, node *waBinary.Node) bool {
+	return int.c.storeBotOrphan(ctx, info, node)
+}
+
+func (int *DangerousInternalClient) ReplayStoredBotOrphans(ctx context.Context) {
+	int.c.replayStoredBotOrphans(ctx)
+}
+
+func (int *DangerousInternalClient) ReplayBotOrphans(ctx context.Context, chat types.JID, rootIDs ...types.MessageID) {
+	int.c.replayBotOrphans(ctx, chat, rootIDs...)
+}
+
+func (int *DangerousInternalClient) ReplayBotOrphan(ctx context.Context, info *types.MessageInfo, node *waBinary.Node) bool {
+	return int.c.replayBotOrphan(ctx, info, node)
 }
 
 func (int *DangerousInternalClient) StoreHistoricalMessageSecrets(ctx context.Context, conversations []*waHistorySync.Conversation) {

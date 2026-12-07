@@ -87,6 +87,9 @@ type Client struct {
 	SynchronousAck             bool
 	EnableDecryptedEventBuffer bool
 	lastDecryptedBufferClear   time.Time
+	EnableBotOrphanBuffer      bool
+	botOrphanLock              sync.Mutex
+	lastBotOrphanClear         time.Time
 	unifiedSessionLock         sync.Mutex
 	lastUnifiedSessionSend     time.Time
 	UnifiedSessionInterval     time.Duration

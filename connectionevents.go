@@ -184,6 +184,9 @@ func (cli *Client) handleConnectSuccess(ctx context.Context, node *waBinary.Node
 		cli.StoreLIDPNMapping(ctx, cli.Store.GetLID(), cli.Store.GetJID())
 	}
 	cli.deleteExpiredPrivacyTokens()
+	if cli.EnableBotOrphanBuffer {
+		go cli.replayStoredBotOrphans(context.WithoutCancel(ctx))
+	}
 	go func() {
 		if dbCount, err := cli.Store.PreKeys.UploadedPreKeyCount(ctx); err != nil {
 			cli.Log.Errorf("Failed to get number of prekeys in database: %v", err)

@@ -464,6 +464,9 @@ func (cli *Client) dispatchAppState(ctx context.Context, name appstate.WAPatchNa
 				Strs("ids", ids).
 				Stringer("bot_jid", botJID).
 				Msg("Stored WASA root secrets from app state")
+			if cli.EnableBotOrphanBuffer {
+				go cli.replayBotOrphans(context.WithoutCancel(ctx), botJID, ids...)
+			}
 		}
 	}
 	if storeUpdateError != nil {

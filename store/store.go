@@ -173,6 +173,12 @@ type EventBuffer interface {
 	GetOutgoingEvent(ctx context.Context, chatJID, altChatJID types.JID, id types.MessageID) (string, []byte, error)
 	AddOutgoingEvent(ctx context.Context, chatJID types.JID, id types.MessageID, format string, plaintext []byte) error
 	DeleteOldOutgoingEvents(ctx context.Context) error
+
+	PutBotOrphan(ctx context.Context, chat types.JID, rootID, id types.MessageID, stanza []byte) error
+	GetBotOrphans(ctx context.Context, chat types.JID, rootID types.MessageID) ([][]byte, error)
+	GetBotOrphanRoots(ctx context.Context, chat types.JID) ([]types.MessageID, error)
+	DeleteBotOrphan(ctx context.Context, chat types.JID, rootID, id types.MessageID) error
+	DeleteOldBotOrphans(ctx context.Context) error
 }
 
 type LIDMapping struct {
