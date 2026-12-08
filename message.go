@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"io"
 	"runtime/debug"
-	"strconv"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -32,7 +31,6 @@ import (
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
-	"go.mau.fi/whatsmeow/proto/waLidMigrationSyncPayload"
 	"go.mau.fi/whatsmeow/proto/waWeb"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
@@ -921,7 +919,8 @@ func (cli *Client) handleProtocolMessage(ctx context.Context, info *types.Messag
 	}
 
 	if protoMsg.GetLidMigrationMappingSyncMessage() != nil {
-		cli.storeLIDSyncMessage(ctx, protoMsg.GetLidMigrationMappingSyncMessage().GetEncodedMappingPayload())
+		// WhatsApp Web (WAWebHandleMsgProcess) drops these: client-to-LID migration is no longer supported.
+		zerolog.Ctx(ctx).Debug().Msg("Ignoring LID migration mapping sync message, client-to-LID migration is no longer supported")
 	}
 
 	if info.Sender.Device == 0 {
@@ -1072,45 +1071,6 @@ func (cli *Client) storeHistoricalMessageSecrets(ctx context.Context, conversati
 		} else {
 			cli.Log.Infof("Stored %d privacy tokens from history sync", len(privacyTokens))
 		}
-	}
-}
-
-func (cli *Client) storeLIDSyncMessage(ctx context.Context, msg []byte) {
-	var decoded waLidMigrationSyncPayload.LIDMigrationMappingSyncPayload
-	err := proto.Unmarshal(msg, &decoded)
-	if err != nil {
-		zerolog.Ctx(ctx).Err(err).Msg("Failed to unmarshal LID migration mapping sync payload")
-		return
-	}
-	if cli.Store.LIDMigrationTimestamp == 0 && decoded.GetChatDbMigrationTimestamp() > 0 {
-		cli.Store.LIDMigrationTimestamp = int64(decoded.GetChatDbMigrationTimestamp())
-		err = cli.Store.Save(ctx)
-		if err != nil {
-			zerolog.Ctx(ctx).Err(err).
-				Int64("lid_migration_timestamp", cli.Store.LIDMigrationTimestamp).
-				Msg("Failed to save chat DB LID migration timestamp")
-		} else {
-			zerolog.Ctx(ctx).Debug().
-				Int64("lid_migration_timestamp", cli.Store.LIDMigrationTimestamp).
-				Msg("Saved chat DB LID migration timestamp")
-		}
-	}
-	lidPairs := make([]store.LIDMapping, len(decoded.PnToLidMappings))
-	for i, mapping := range decoded.PnToLidMappings {
-		lidPairs[i] = store.LIDMapping{
-			LID: types.JID{User: strconv.FormatUint(mapping.GetAssignedLid(), 10), Server: types.HiddenUserServer},
-			PN:  types.JID{User: strconv.FormatUint(mapping.GetPn(), 10), Server: types.DefaultUserServer},
-		}
-	}
-	err = cli.Store.LIDs.PutManyLIDMappings(ctx, lidPairs)
-	if err != nil {
-		zerolog.Ctx(ctx).Err(err).
-			Int("pair_count", len(lidPairs)).
-			Msg("Failed to store phone number to LID mappings from sync message")
-	} else {
-		zerolog.Ctx(ctx).Debug().
-			Int("pair_count", len(lidPairs)).
-			Msg("Stored PN-LID mappings from sync message")
 	}
 }
 
