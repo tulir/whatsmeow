@@ -286,7 +286,7 @@ func (cli *Client) sendMessageReceipt(ctx context.Context, info *types.MessageIn
 	attrs := buildBaseReceipt(info.ID, node)
 	if info.IsFromMe {
 		attrs["type"] = string(types.ReceiptTypeSender)
-		if info.Type == "peer_msg" {
+		if info.Category == "peer" {
 			attrs["type"] = string(types.ReceiptTypePeerMsg)
 		}
 	} else if cli.sendActiveReceipts.Load() == 0 {
