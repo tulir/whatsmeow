@@ -219,6 +219,69 @@ type Client struct {
 	// The user agent to use (for non-Messenger connections).
 	UserAgent        string
 	WebSocketHeaders http.Header
+
+	// NoiseHandshakeMode controls whether Connect uses classical Noise (default)
+	// or post-quantum Noise (XXkem-FS / IKkem-FS / XXkem-FSfallback with ML-KEM-512).
+	NoiseHandshakeMode NoiseHandshakeMode
+	// EnableNoiseIKResume caches the verified server static key during classical
+	// Noise XX handshakes so subsequent reconnects use 0-RTT Noise IK with
+	// automatic Noise XXfallback recovery.
+	EnableNoiseIKResume bool
+
+	serverNoiseKeysLock sync.Mutex
+	serverNoiseKeys     *ServerNoiseKeys
+}
+
+// NoiseHandshakeMode selects the Noise handshake pattern family used when connecting.
+type NoiseHandshakeMode int
+
+const (
+	// NoiseHandshakeClassical uses Noise_XX_25519_AESGCM_SHA256, or
+	// Noise_IK_25519_AESGCM_SHA256 (falling back to Noise_XXfallback_25519_AESGCM_SHA256)
+	// when cached server noise keys are present.
+	NoiseHandshakeClassical NoiseHandshakeMode = iota
+	// NoiseHandshakePQ uses Noise_XXkem-FS_25519_MLKEM512_AESGCM_SHA256, or
+	// Noise_IKkem-FS+X25519+MLKEM512+AESGCM256+SHA256 (falling back to
+	// Noise_XXkem-FSfallback_25519_MLKEM512_AESGCM_SHA256) when cached server
+	// X25519 and ML-KEM-512 keys are present.
+	NoiseHandshakePQ
+)
+
+// ServerNoiseKeys holds the server static public keys learned during a Noise handshake
+// so subsequent connections can use 0-RTT Noise IK / IKkem-FS resume.
+type ServerNoiseKeys struct {
+	Static   [32]byte
+	MLKEM512 []byte
+}
+
+// GetServerNoiseKeys returns a copy of the cached server static keys, or nil if unset.
+func (cli *Client) GetServerNoiseKeys() *ServerNoiseKeys {
+	cli.serverNoiseKeysLock.Lock()
+	defer cli.serverNoiseKeysLock.Unlock()
+	if cli.serverNoiseKeys == nil {
+		return nil
+	}
+	cp := &ServerNoiseKeys{Static: cli.serverNoiseKeys.Static}
+	if len(cli.serverNoiseKeys.MLKEM512) > 0 {
+		cp.MLKEM512 = append([]byte(nil), cli.serverNoiseKeys.MLKEM512...)
+	}
+	return cp
+}
+
+// SetServerNoiseKeys sets or clears (when keys is nil) the cached server static keys
+// used for 0-RTT Noise IK / IKkem-FS resumption.
+func (cli *Client) SetServerNoiseKeys(keys *ServerNoiseKeys) {
+	cli.serverNoiseKeysLock.Lock()
+	defer cli.serverNoiseKeysLock.Unlock()
+	if keys == nil {
+		cli.serverNoiseKeys = nil
+		return
+	}
+	cp := &ServerNoiseKeys{Static: keys.Static}
+	if len(keys.MLKEM512) > 0 {
+		cp.MLKEM512 = append([]byte(nil), keys.MLKEM512...)
+	}
+	cli.serverNoiseKeys = cp
 }
 
 type groupMetaCache struct {

@@ -6,6 +6,7 @@ toolchain go1.27.4
 
 require (
 	github.com/beeper/argo-go v1.1.2
+	github.com/cloudflare/circl v1.6.5
 	github.com/coder/websocket v1.8.15
 	github.com/google/uuid v1.6.0
 	github.com/rs/zerolog v1.35.1
