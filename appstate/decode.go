@@ -390,6 +390,10 @@ func (proc *Processor) DecodePatches(
 	}
 
 	for _, patch := range list.Patches {
+		// A recordless envelope contributes neither a MAC nor an action.
+		if slices.ContainsFunc(patch.GetMutations(), func(m *waServerSync.SyncdMutation) bool { return m.GetRecord() == nil }) {
+			patch.Mutations = slices.DeleteFunc(patch.Mutations, func(m *waServerSync.SyncdMutation) bool { return m.GetRecord() == nil })
+		}
 		var out patchOutput
 		var warn []error
 		var newState HashState

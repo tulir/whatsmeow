@@ -104,6 +104,7 @@ type Client struct {
 	pendingPhoneRerequests             map[types.MessageID]context.CancelFunc
 	pendingPhoneRerequestsLock         sync.RWMutex
 
+	assignments      assignmentState
 	appStateProc     *appstate.Processor
 	appStateSyncLock sync.Mutex
 	appStateBackoff  map[appstate.WAPatchName]time.Time
