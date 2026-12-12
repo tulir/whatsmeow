@@ -1,4 +1,4 @@
--- v0 -> v16 (compatible with v8+): Latest schema
+-- v0 -> v17 (compatible with v8+): Latest schema
 CREATE TABLE whatsmeow_device (
 	jid TEXT PRIMARY KEY,
 	lid TEXT,
@@ -181,3 +181,24 @@ CREATE TABLE whatsmeow_retry_buffer (
 );
 
 CREATE INDEX whatsmeow_retry_buffer_timestamp_idx ON whatsmeow_retry_buffer (our_jid, timestamp);
+
+CREATE TABLE whatsmeow_device_agent (
+	our_jid   TEXT    NOT NULL,
+	agent_id  TEXT    NOT NULL,
+	name      TEXT    NOT NULL,
+	device_id INTEGER NOT NULL,
+	deleted   BOOLEAN NOT NULL,
+
+	PRIMARY KEY (our_jid, agent_id),
+	FOREIGN KEY (our_jid) REFERENCES whatsmeow_device(jid) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE whatsmeow_chat_assignment (
+	our_jid     TEXT   NOT NULL,
+	chat_jid    TEXT   NOT NULL,
+	write_order BIGINT NOT NULL,
+	agent_id    TEXT   NOT NULL,
+
+	PRIMARY KEY (our_jid, chat_jid),
+	FOREIGN KEY (our_jid) REFERENCES whatsmeow_device(jid) ON DELETE CASCADE ON UPDATE CASCADE
+);
