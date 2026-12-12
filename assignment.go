@@ -104,14 +104,14 @@ func (cli *Client) assignmentAlternate(ctx context.Context, chat types.JID) (typ
 // GetChatAgent returns nil for an unassigned chat or an agent still awaiting sync.
 func (cli *Client) GetChatAgent(ctx context.Context, chat types.JID) (*types.DeviceAgent, error) {
 	chat = chat.ToNonAD()
-	alt, err := cli.assignmentAlternate(ctx, chat)
-	if err != nil {
-		return nil, err
-	}
 	s := &cli.assignments
 	s.Lock()
 	defer s.Unlock()
-	if err = cli.loadAssignments(ctx); err != nil {
+	if err := cli.loadAssignments(ctx); err != nil {
+		return nil, err
+	}
+	alt, err := cli.assignmentAlternate(ctx, chat)
+	if err != nil {
 		return nil, err
 	}
 	entry := s.chats[chat]

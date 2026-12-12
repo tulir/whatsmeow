@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -161,6 +162,10 @@ func (cli *Client) handleAppStateRecovery(
 	}
 	name := appstate.WAPatchName(snapshot.GetCollectionName())
 	version := snapshot.GetVersion().GetVersion()
+	// A normal sync in between would be overwritten by the older recovered state.
+	cli.appStateSyncLock.Lock()
+	unlock := sync.OnceFunc(cli.appStateSyncLock.Unlock)
+	defer unlock()
 	currentVersion, _, err := cli.Store.AppState.GetAppStateVersion(ctx, string(name))
 	if err != nil {
 		cli.Log.Errorf("Failed to get current app state %s version for %s: %v", name, reqID, err)
@@ -193,6 +198,7 @@ func (cli *Client) handleAppStateRecovery(
 	}
 	eventsToDispatch = cli.missingAssignments(ctx, previous, eventsToDispatch)
 	eventsToDispatch = append(eventsToDispatch, &events.AppStateSyncComplete{Name: name, Version: version, Recovery: true})
+	unlock()
 	for _, evt := range eventsToDispatch {
 		handlerFailed := cli.dispatchEvent(evt)
 		if handlerFailed {
