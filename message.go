@@ -298,11 +298,33 @@ func (cli *Client) migrateSessionStore(ctx context.Context, pn, lid types.JID) {
 	}
 }
 
+// EventBufferEnvelope describes one encrypted child before message unwrapping.
+// Treat the nested fields of Info as read-only during the store call.
+type EventBufferEnvelope struct {
+	Info       types.MessageInfo
+	ChildIndex int // Zero-based index among all children of the stanza.
+	Type       string
+	Version    int
+	RetryCount int
+}
+
+type eventBufferEnvelopeKey struct{}
+
+// EventBufferEnvelopeFromContext returns metadata for a buffered incoming DM
+// or group message during lookup and decryption, including PutBufferedEvent.
+// A lookup may find a previous delivery; the envelope is for the current one.
+func EventBufferEnvelopeFromContext(ctx context.Context) (EventBufferEnvelope, bool) {
+	envelope, ok := ctx.Value(eventBufferEnvelopeKey{}).(EventBufferEnvelope)
+	return envelope, ok
+}
+
 func (cli *Client) decryptMessages(ctx context.Context, info *types.MessageInfo, node *waBinary.Node) {
 	defer func() {
 		if err := recover(); err != nil {
 			cli.Log.Errorf("Message decryption for %s panicked: %v\n%s", info.ID, err, debug.Stack())
-			cli.sendAck(ctx, node, 0)
+			if !cli.EnableEventBufferEnvelope {
+				cli.sendAck(ctx, node, 0)
+			}
 		}
 	}()
 	unavailableNode, ok := node.GetOptionalChildByTag("unavailable")
@@ -342,7 +364,7 @@ func (cli *Client) decryptMessages(ctx context.Context, info *types.MessageInfo,
 		}
 	}
 	var recognizedStanza, protobufFailed bool
-	for _, child := range children {
+	for index, child := range children {
 		if child.Tag != "enc" {
 			continue
 		}
@@ -352,14 +374,21 @@ func (cli *Client) decryptMessages(ctx context.Context, info *types.MessageInfo,
 		if !ok {
 			continue
 		}
+		decryptCtx := ctx
+		if cli.EnableEventBufferEnvelope {
+			decryptCtx = context.WithValue(ctx, eventBufferEnvelopeKey{}, EventBufferEnvelope{
+				Info: *info, ChildIndex: index, Type: encType,
+				Version: ag.OptionalInt("v"), RetryCount: ag.OptionalInt("count"),
+			})
+		}
 		var decrypted []byte
 		var ciphertextHash *[32]byte
 		var err error
 		if encType == "pkmsg" || encType == "msg" {
-			decrypted, ciphertextHash, err = cli.decryptDM(ctx, &child, senderEncryptionJID, encType == "pkmsg", info.Timestamp)
+			decrypted, ciphertextHash, err = cli.decryptDM(decryptCtx, &child, senderEncryptionJID, encType == "pkmsg", info.Timestamp)
 			containsDirectMsg = true
 		} else if info.IsGroup && encType == "skmsg" {
-			decrypted, ciphertextHash, err = cli.decryptGroupMsg(ctx, &child, senderEncryptionJID, info.Chat, info.Timestamp)
+			decrypted, ciphertextHash, err = cli.decryptGroupMsg(decryptCtx, &child, senderEncryptionJID, info.Chat, info.Timestamp)
 		} else if encType == "msmsg" && info.Sender.IsBot() {
 			targetSenderJID := info.MsgMetaInfo.TargetSender
 			if targetSenderJID.User == "" {
@@ -395,7 +424,10 @@ func (cli *Client) decryptMessages(ctx context.Context, info *types.MessageInfo,
 			continue
 		}
 
-		if errors.Is(err, ErrEventAlreadyProcessed) {
+		if cli.EnableEventBufferEnvelope && errors.Is(err, ErrEventBufferDB) {
+			cli.Log.Errorf("Event buffer failed for %s: %v", info.ID, err)
+			return
+		} else if errors.Is(err, ErrEventAlreadyProcessed) {
 			cli.Log.Debugf("Ignoring message %s from %s: %v", info.ID, info.SourceString(), err)
 			continue
 		} else if errors.Is(err, signalerror.ErrOldCounter) {
@@ -466,7 +498,7 @@ func (cli *Client) decryptMessages(ctx context.Context, info *types.MessageInfo,
 			cli.Log.Warnf("Handler for %s failed", info.ID)
 			return
 		}
-		if ciphertextHash != nil && cli.EnableDecryptedEventBuffer {
+		if ciphertextHash != nil && (cli.EnableDecryptedEventBuffer || cli.EnableEventBufferEnvelope) {
 			// Use the context passed to decryptMessages
 			err = cli.Store.EventBuffer.ClearBufferedEventPlaintext(ctx, *ciphertextHash)
 			if err != nil {
@@ -526,7 +558,7 @@ func (cli *Client) bufferedDecrypt(
 	decrypt func(context.Context) ([]byte, error),
 	extraHashData ...string,
 ) (plaintext []byte, ciphertextHash [32]byte, err error) {
-	if !cli.EnableDecryptedEventBuffer {
+	if !cli.EnableDecryptedEventBuffer && !cli.EnableEventBufferEnvelope {
 		plaintext, err = decrypt(ctx)
 		return
 	}
@@ -560,10 +592,11 @@ func (cli *Client) bufferedDecrypt(
 		return
 	}
 
+	var decryptErr error
 	err = cli.Store.EventBuffer.DoDecryptionTxn(ctx, func(ctx context.Context) (innerErr error) {
-		plaintext, innerErr = decrypt(ctx)
-		if innerErr != nil {
-			return
+		plaintext, decryptErr = decrypt(ctx)
+		if decryptErr != nil {
+			return decryptErr
 		}
 		innerErr = cli.Store.EventBuffer.PutBufferedEvent(ctx, ciphertextHash, plaintext, serverTimestamp)
 		if innerErr != nil {
@@ -571,6 +604,9 @@ func (cli *Client) bufferedDecrypt(
 		}
 		return
 	})
+	if cli.EnableEventBufferEnvelope && err != nil && decryptErr == nil && !errors.Is(err, ErrEventBufferDB) {
+		err = fmt.Errorf("%w: decryption transaction failed: %w", ErrEventBufferDB, err)
+	}
 	if err == nil {
 		zerolog.Ctx(ctx).Debug().
 			Hex("ciphertext_hash", ciphertextHash[:]).
