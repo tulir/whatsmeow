@@ -18,6 +18,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -193,8 +194,8 @@ func GetMediaType(msg DownloadableMessage) MediaType {
 }
 
 func (cli *Client) FetchStickerPack(ctx context.Context, packID string) (*types.StickerPack, error) {
-	url := fmt.Sprintf("https://static.whatsapp.net/sticker?lottie=1&cat=sticker_pack_data&id=%s&lg=en", packID)
-	resp, err := cli.doMediaDownloadRequest(ctx, url)
+	reqURL := fmt.Sprintf("https://static.whatsapp.net/sticker?lottie=1&cat=sticker_pack_data&id=%s&lg=en", url.QueryEscape(packID))
+	resp, err := cli.doMediaDownloadRequest(ctx, reqURL)
 	if err != nil {
 		return nil, err
 	}
