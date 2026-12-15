@@ -1150,7 +1150,10 @@ func (cli *Client) getMessageContent(
 		content = append(content, *extraParams.additionalNodes...)
 	}
 
-	if buttonType := getButtonTypeFromMessage(message); buttonType != "" {
+	hasBizNode := extraParams.additionalNodes != nil && slices.ContainsFunc(*extraParams.additionalNodes, func(node waBinary.Node) bool {
+		return node.Tag == "biz"
+	})
+	if buttonType := getButtonTypeFromMessage(message); buttonType != "" && !hasBizNode {
 		content = append(content, waBinary.Node{
 			Tag: "biz",
 			Content: []waBinary.Node{{
