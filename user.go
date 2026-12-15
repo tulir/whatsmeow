@@ -384,7 +384,10 @@ func (cli *Client) GetBotProfiles(ctx context.Context, botInfo []types.BotListIn
 }
 
 func (cli *Client) parseBusinessProfile(node *waBinary.Node) (*types.BusinessProfile, error) {
-	profileNode := node.GetChildByTag("profile")
+	profileNode, ok := node.GetOptionalChildByTag("profile")
+	if !ok {
+		return nil, ErrBusinessProfileNotFound
+	}
 	jid, ok := profileNode.AttrGetter().GetJID("jid", true)
 	if !ok {
 		return nil, errors.New("missing jid in business profile")
