@@ -228,6 +228,8 @@ message MiTransportAdminMessage {
 		optional string senderName = 1;
 		optional string senderID = 2;
 		optional string limitSharingType = 3;
+		optional string sharingLevel = 4;
+		optional string previousSharingLevel = 5;
 	}
 
 	message XmatMagicWords {
