@@ -24,7 +24,15 @@ const (
 )
 
 const (
-	NoiseStartPattern = "Noise_XX_25519_AESGCM_SHA256\x00\x00\x00\x00"
+	NoiseStartPattern           = "Noise_XX_25519_AESGCM_SHA256\x00\x00\x00\x00"
+	NoiseIKPattern              = "Noise_IK_25519_AESGCM_SHA256\x00\x00\x00\x00"
+	NoiseXXFallbackPattern      = "Noise_XXfallback_25519_AESGCM_SHA256"
+	NoiseXXKemPattern           = "Noise_XXkem_25519_MLKEM512_AESGCM_SHA256"
+	NoiseXXKemFSPattern         = "Noise_XXkem-FS_25519_MLKEM512_AESGCM_SHA256"
+	NoiseIKKemPattern           = "Noise_IKkem+X25519+MLKEM512+AESGCM256+SHA256"
+	NoiseIKKemFSPattern         = "Noise_IKkem-FS+X25519+MLKEM512+AESGCM256+SHA256"
+	NoiseXXKemFallbackPattern   = "Noise_XXkemfallback_25519_MLKEM512_AESGCM_SHA256"
+	NoiseXXKemFSFallbackPattern = "Noise_XXkem-FSfallback_25519_MLKEM512_AESGCM_SHA256"
 
 	WAMagicValue = 6
 )

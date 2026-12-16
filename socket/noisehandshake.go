@@ -37,12 +37,14 @@ func sha256Slice(data []byte) []byte {
 
 func (nh *NoiseHandshake) Start(pattern string, header []byte) {
 	data := []byte(pattern)
-	if len(data) == 32 {
-		nh.hash = data
+	if len(data) <= 32 {
+		nh.hash = make([]byte, 32)
+		copy(nh.hash, data)
 	} else {
 		nh.hash = sha256Slice(data)
 	}
-	nh.salt = nh.hash
+	nh.salt = append([]byte(nil), nh.hash...)
+	nh.counter = 0
 	var err error
 	nh.key, err = gcmutil.Prepare(nh.hash)
 	if err != nil {
@@ -52,7 +54,10 @@ func (nh *NoiseHandshake) Start(pattern string, header []byte) {
 }
 
 func (nh *NoiseHandshake) Authenticate(data []byte) {
-	nh.hash = sha256Slice(append(nh.hash, data...))
+	h := sha256.New()
+	h.Write(nh.hash)
+	h.Write(data)
+	nh.hash = h.Sum(nil)
 }
 
 func (nh *NoiseHandshake) postIncrementCounter() uint32 {
