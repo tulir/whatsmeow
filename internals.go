@@ -399,10 +399,6 @@ func (int *DangerousInternalClient) StoreHistoricalMessageSecrets(ctx context.Co
 	int.c.storeHistoricalMessageSecrets(ctx, conversations)
 }
 
-func (int *DangerousInternalClient) StoreLIDSyncMessage(ctx context.Context, msg []byte) {
-	int.c.storeLIDSyncMessage(ctx, msg)
-}
-
 func (int *DangerousInternalClient) StoreGlobalSettings(ctx context.Context, settings *waHistorySync.GlobalSettings) {
 	int.c.storeGlobalSettings(ctx, settings)
 }
