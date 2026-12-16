@@ -702,3 +702,20 @@ type NotifyAccountReachoutTimelock struct {
 	IsActive            bool                `json:"is_active,omitzero"`
 	TimeEnforcementEnds jsontime.UnixString `json:"time_enforcement_ends,omitzero"`
 }
+
+type ScheduledMessagePost struct {
+	Mex         MexNotificationData
+	ChatJID     types.JID
+	RevealKeyID string
+	Status      string
+	ErrorCode   string
+}
+
+type ScheduledMessageReveal struct {
+	Mex                MexNotificationData
+	ChatJID            types.JID
+	SenderJID          types.JID
+	RevealKeyID        string
+	RevealKey          []byte
+	ScheduledTimestamp time.Time
+}

@@ -1103,6 +1103,17 @@ func (cli *Client) ParseWebMessage(chatJID types.JID, webMsg *waWeb.WebMessageIn
 		info.MsgMetaInfo.ThreadMessageID = pk.GetID()
 		info.MsgMetaInfo.ThreadMessageSenderJID, _ = types.ParseJID(pk.GetParticipant())
 	}
+	if smm := webMsg.GetScheduledMessageMetadata(); smm != nil {
+		var scheduledTS time.Time
+		if smm.GetScheduledTime() > 0 {
+			scheduledTS = time.Unix(int64(smm.GetScheduledTime()), 0)
+		}
+		info.MsgMetaInfo.ScheduledMessage = &types.ScheduledMessageMeta{
+			ScheduledTimestamp: scheduledTS,
+			RevealKeyID:        smm.GetRevealKeyID(),
+			RevealKey:          smm.GetRevealKey(),
+		}
+	}
 	evt := &events.Message{
 		RawMessage:   webMsg.GetMessage(),
 		SourceWebMsg: webMsg,
