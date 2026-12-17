@@ -137,6 +137,7 @@ var (
 	ErrNoURLPresent                  = errors.New("no url present")
 	ErrTooShortFile                  = errors.New("file too short")
 	ErrInvalidMediaHMAC              = errors.New("invalid media hmac")
+	ErrInvalidMediaKeyLength         = errors.New("invalid media key length")
 	ErrInvalidMediaEncSHA256         = errors.New("hash of media ciphertext doesn't match")
 	ErrInvalidMediaSHA256            = errors.New("hash of media plaintext doesn't match")
 	ErrInvalidUnencryptedMediaSHA256 = errors.New("hash of unencrypted media doesn't match")

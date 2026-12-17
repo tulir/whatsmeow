@@ -70,26 +70,34 @@ type UploadResponse struct {
 //	// handle error again
 //
 // The same applies to the other message types like DocumentMessage, just replace the struct type and Message field name.
+//
+// A new media key is generated for each upload. Sticker pack thumbnails must use the media key of the pack,
+// which can be done with [UploadWithMediaKey].
 func (cli *Client) Upload(ctx context.Context, plaintext []byte, appInfo MediaType) (resp UploadResponse, err error) {
+	return cli.UploadWithMediaKey(ctx, plaintext, random.Bytes(32), appInfo)
+}
+
+// UploadWithMediaKey uploads the given attachment using an existing 32-byte media key instead of generating a new one.
+//
+// This is otherwise identical to [Upload]. It is needed for attachments that share a media key with another
+// attachment, e.g. the thumbnail of a sticker pack must be uploaded with [MediaStickerPackThumbnail]
+// and the same media key as the sticker pack zip. A media key must not be reused for anything else.
+func (cli *Client) UploadWithMediaKey(ctx context.Context, plaintext, mediaKey []byte, appInfo MediaType) (resp UploadResponse, err error) {
+	if len(mediaKey) != 32 {
+		err = fmt.Errorf("%w: media key must be 32 bytes, got %d", ErrInvalidMediaKeyLength, len(mediaKey))
+		return
+	}
 	resp.FileLength = uint64(len(plaintext))
-	resp.MediaKey = random.Bytes(32)
+	resp.MediaKey = bytes.Clone(mediaKey)
 
 	plaintextSHA256 := sha256.Sum256(plaintext)
 	resp.FileSHA256 = plaintextSHA256[:]
 
-	iv, cipherKey, macKey, _ := getMediaKeys(resp.MediaKey, appInfo)
-
-	var ciphertext []byte
-	ciphertext, err = cbcutil.Encrypt(cipherKey, iv, plaintext)
+	var dataToUpload, iv, macKey []byte
+	dataToUpload, iv, macKey, err = encryptMedia(plaintext, mediaKey, appInfo)
 	if err != nil {
-		err = fmt.Errorf("failed to encrypt file: %w", err)
 		return
 	}
-
-	h := hmac.New(sha256.New, macKey)
-	h.Write(iv)
-	h.Write(ciphertext)
-	dataToUpload := append(ciphertext, h.Sum(nil)[:10]...)
 
 	dataHash := sha256.Sum256(dataToUpload)
 	resp.FileEncSHA256 = dataHash[:]
@@ -102,6 +110,22 @@ func (cli *Client) Upload(ctx context.Context, plaintext []byte, appInfo MediaTy
 	}
 
 	err = cli.rawUpload(ctx, bytes.NewReader(dataToUpload), uint64(len(dataToUpload)), resp.FileEncSHA256, appInfo, false, &resp)
+	return
+}
+
+// encryptMedia encrypts the plaintext and appends the truncated HMAC, producing the data that is uploaded.
+func encryptMedia(plaintext, mediaKey []byte, appInfo MediaType) (data, iv, macKey []byte, err error) {
+	var cipherKey []byte
+	iv, cipherKey, macKey, _ = getMediaKeys(mediaKey, appInfo)
+	ciphertext, err := cbcutil.Encrypt(cipherKey, iv, plaintext)
+	if err != nil {
+		err = fmt.Errorf("failed to encrypt file: %w", err)
+		return
+	}
+	h := hmac.New(sha256.New, macKey)
+	h.Write(iv)
+	h.Write(ciphertext)
+	data = append(ciphertext, h.Sum(nil)[:mediaHMACLength]...)
 	return
 }
 
