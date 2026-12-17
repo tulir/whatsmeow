@@ -99,12 +99,23 @@ func (rpe RedactedPhoneEntry) GetMassInsertValues() [2]any {
 	return [...]any{rpe.JID.String(), rpe.RedactedPhone}
 }
 
+type ContactUsernameEntry struct {
+	JID      types.JID
+	Username string
+}
+
+func (cue ContactUsernameEntry) GetMassInsertValues() [2]any {
+	return [...]any{cue.JID.String(), cue.Username}
+}
+
 type ContactStore interface {
 	PutPushName(ctx context.Context, user types.JID, pushName string) (bool, string, error)
 	PutBusinessName(ctx context.Context, user types.JID, businessName string) (bool, string, error)
 	PutContactName(ctx context.Context, user types.JID, fullName, firstName string) error
 	PutAllContactNames(ctx context.Context, contacts []ContactEntry) error
 	PutManyRedactedPhones(ctx context.Context, entries []RedactedPhoneEntry) error
+	PutContactUsername(ctx context.Context, user types.JID, username string) error
+	PutManyContactUsernames(ctx context.Context, entries []ContactUsernameEntry) error
 	GetContact(ctx context.Context, user types.JID) (types.ContactInfo, error)
 	GetAllContacts(ctx context.Context) (map[types.JID]types.ContactInfo, error)
 }

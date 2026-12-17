@@ -185,6 +185,14 @@ func (n *NoopStore) PutManyRedactedPhones(ctx context.Context, entries []Redacte
 	return n.Error
 }
 
+func (n *NoopStore) PutContactUsername(ctx context.Context, user types.JID, username string) error {
+	return n.Error
+}
+
+func (n *NoopStore) PutManyContactUsernames(ctx context.Context, entries []ContactUsernameEntry) error {
+	return n.Error
+}
+
 func (n *NoopStore) GetContact(ctx context.Context, user types.JID) (types.ContactInfo, error) {
 	return types.ContactInfo{}, n.Error
 }
