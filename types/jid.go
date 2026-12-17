@@ -162,40 +162,42 @@ func ParseJID(jid string) (JID, error) {
 	parts := strings.Split(jid, "@")
 	if len(parts) == 1 {
 		return NewJID("", parts[0]), nil
+	} else if len(parts) > 2 {
+		return EmptyJID, fmt.Errorf("unexpected number of @ in JID")
 	}
 	parsedJID := JID{User: parts[0], Server: parts[1]}
 	if strings.ContainsRune(parsedJID.User, '.') {
 		parts = strings.Split(parsedJID.User, ".")
 		if len(parts) != 2 {
-			return parsedJID, fmt.Errorf("unexpected number of dots in JID")
+			return EmptyJID, fmt.Errorf("unexpected number of dots in JID")
 		}
 		parsedJID.User = parts[0]
 		ad := parts[1]
 		parts = strings.Split(ad, ":")
 		if len(parts) > 2 {
-			return parsedJID, fmt.Errorf("unexpected number of colons in JID")
+			return EmptyJID, fmt.Errorf("unexpected number of colons in JID")
 		}
-		agent, err := strconv.Atoi(parts[0])
+		agent, err := strconv.ParseUint(parts[0], 10, 8)
 		if err != nil {
-			return parsedJID, fmt.Errorf("failed to parse device from JID: %w", err)
+			return EmptyJID, fmt.Errorf("failed to parse agent from JID: %w", err)
 		}
 		parsedJID.RawAgent = uint8(agent)
 		if len(parts) == 2 {
-			device, err := strconv.Atoi(parts[1])
+			device, err := strconv.ParseUint(parts[1], 10, 16)
 			if err != nil {
-				return parsedJID, fmt.Errorf("failed to parse device from JID: %w", err)
+				return EmptyJID, fmt.Errorf("failed to parse device from JID: %w", err)
 			}
 			parsedJID.Device = uint16(device)
 		}
 	} else if strings.ContainsRune(parsedJID.User, ':') {
 		parts = strings.Split(parsedJID.User, ":")
 		if len(parts) != 2 {
-			return parsedJID, fmt.Errorf("unexpected number of colons in JID")
+			return EmptyJID, fmt.Errorf("unexpected number of colons in JID")
 		}
 		parsedJID.User = parts[0]
-		device, err := strconv.Atoi(parts[1])
+		device, err := strconv.ParseUint(parts[1], 10, 16)
 		if err != nil {
-			return parsedJID, fmt.Errorf("failed to parse device from JID: %w", err)
+			return EmptyJID, fmt.Errorf("failed to parse device from JID: %w", err)
 		}
 		parsedJID.Device = uint16(device)
 	}
