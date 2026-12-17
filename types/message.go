@@ -19,8 +19,9 @@ const (
 )
 
 type BroadcastRecipient struct {
-	LID JID
-	PN  JID
+	LID      JID
+	PN       JID
+	Username string
 }
 
 // MessageSource contains basic sender and chat information about a message.
@@ -33,6 +34,9 @@ type MessageSource struct {
 	AddressingMode AddressingMode // The addressing mode of the message (phone number or LID)
 	SenderAlt      JID            // The alternative address of the user who sent the message
 	RecipientAlt   JID            // The alternative address of the recipient of the message for DMs.
+
+	SenderUsername    string // The sender's username, if the server included it.
+	RecipientUsername string // The recipient's username for DMs sent by the current user, if the server included it.
 
 	// When sending a read receipt to a broadcast list message, the Chat is the broadcast list
 	// and Sender is you, so this field contains the recipient of the read receipt.

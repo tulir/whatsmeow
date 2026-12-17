@@ -60,6 +60,7 @@ func (cli *Client) handleGroupedReceipt(partialReceipt events.Receipt, participa
 		}
 		receipt.Timestamp = ag.UnixTime("t")
 		receipt.MessageSource.Sender = ag.JID("jid")
+		receipt.MessageSource.SenderUsername = ag.OptionalString("participant_username")
 		if !ag.OK() {
 			cli.Log.Warnf("Failed to parse user node %s in grouped receipt: %v", &child, ag.Error())
 			continue
@@ -80,6 +81,9 @@ func (cli *Client) parseReceipt(node *waBinary.Node) (*events.Receipt, []waBinar
 		Timestamp:     ag.UnixTime("t"),
 		Type:          types.ReceiptType(ag.OptionalString("type")),
 		MessageSender: ag.OptionalJIDOrEmpty("recipient"),
+	}
+	if receipt.SenderUsername == "" {
+		receipt.SenderUsername = ag.OptionalString("participant_username")
 	}
 	if source.IsGroup && source.Sender.IsEmpty() {
 		participantTags := node.GetChildrenByTag("participants")

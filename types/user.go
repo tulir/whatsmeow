@@ -34,6 +34,7 @@ type UserInfo struct {
 	PictureID    string
 	Devices      []JID
 	LID          JID
+	Username     string
 }
 
 type BotListInfo struct {
@@ -98,6 +99,7 @@ type IsOnWhatsAppResponse struct {
 	IsIn  bool   // Whether the phone is registered or not.
 
 	PhoneNumber JID
+	Username    string // The user's username, if they have one.
 
 	VerifiedName *VerifiedName // If the phone is a business, the verified business details.
 }
@@ -199,9 +201,10 @@ type SetStatusInput struct {
 }
 
 type BlocklistItem struct {
-	LID    JID
-	PN     JID
-	Active bool
+	LID      JID
+	PN       JID
+	Username string
+	Active   bool
 }
 
 // Blocklist contains the user's current list of blocked users.
