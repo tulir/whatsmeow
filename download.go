@@ -50,8 +50,9 @@ const (
 
 	MediaGroupHistory MediaType = "Group History"
 
-	MediaStickerPack   MediaType = "WhatsApp Sticker Pack Keys"
-	MediaLinkThumbnail MediaType = "WhatsApp Link Thumbnail Keys"
+	MediaStickerPack          MediaType = "WhatsApp Sticker Pack Keys"
+	MediaStickerPackThumbnail MediaType = "WhatsApp Sticker Pack Thumbnail Keys"
+	MediaLinkThumbnail        MediaType = "WhatsApp Link Thumbnail Keys"
 )
 
 // DownloadableMessage represents a protobuf message that contains attachment info.
@@ -93,6 +94,7 @@ var (
 	_ DownloadableMessage   = (*waE2E.MessageHistoryBundle)(nil)
 	_ DownloadableMessage   = (*waServerSync.ExternalBlobReference)(nil)
 	_ DownloadableThumbnail = (*waE2E.ExtendedTextMessage)(nil)
+	_ DownloadableThumbnail = (*waE2E.StickerPackMessage)(nil)
 	_ DownloadableMessage   = (*types.StickerPackItem)(nil)
 )
 
@@ -112,6 +114,7 @@ var classToMediaType = map[protoreflect.Name]MediaType{
 
 var classToThumbnailMediaType = map[protoreflect.Name]MediaType{
 	"ExtendedTextMessage": MediaLinkThumbnail,
+	"StickerPackMessage":  MediaStickerPackThumbnail,
 }
 
 var mediaTypeToMMSType = map[MediaType]string{
@@ -124,8 +127,9 @@ var mediaTypeToMMSType = map[MediaType]string{
 
 	MediaGroupHistory: "group-history",
 
-	MediaStickerPack:   "sticker-pack",
-	MediaLinkThumbnail: "thumbnail-link",
+	MediaStickerPack:          "sticker-pack",
+	MediaStickerPackThumbnail: "thumbnail-sticker-pack",
+	MediaLinkThumbnail:        "thumbnail-link",
 }
 
 // DownloadAny loops through the downloadable parts of the given message and downloads the first non-nil item.
