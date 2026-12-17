@@ -110,6 +110,9 @@ func (r *binaryDecoder) readPacked8(tag int) (string, error) {
 
 	ret := build.String()
 	if startByte>>7 != 0 {
+		if len(ret) == 0 {
+			return "", ErrInvalidPackedLength
+		}
 		ret = ret[:len(ret)-1]
 	}
 	return ret, nil
@@ -234,10 +237,18 @@ func (r *binaryDecoder) readJIDPair() (any, error) {
 		return nil, err
 	} else if server == nil {
 		return nil, ErrInvalidJIDType
-	} else if user == nil {
-		return types.NewJID("", server.(string)), nil
 	}
-	return types.NewJID(user.(string), server.(string)), nil
+	serverStr, ok := server.(string)
+	if !ok {
+		return nil, fmt.Errorf("%w: server is %T", ErrInvalidJIDType, server)
+	} else if user == nil {
+		return types.NewJID("", serverStr), nil
+	}
+	userStr, ok := user.(string)
+	if !ok {
+		return nil, fmt.Errorf("%w: user is %T", ErrInvalidJIDType, user)
+	}
+	return types.NewJID(userStr, serverStr), nil
 }
 
 func (r *binaryDecoder) readInteropJID() (any, error) {
@@ -259,8 +270,12 @@ func (r *binaryDecoder) readInteropJID() (any, error) {
 	} else if server != types.InteropServer {
 		return nil, fmt.Errorf("%w: expected %q, got %q", ErrInvalidJIDType, types.InteropServer, server)
 	}
+	userStr, ok := user.(string)
+	if !ok {
+		return nil, fmt.Errorf("%w: user is %T", ErrInvalidJIDType, user)
+	}
 	return types.JID{
-		User:       user.(string),
+		User:       userStr,
 		Device:     uint16(device),
 		Integrator: uint16(integrator),
 		Server:     types.InteropServer,
@@ -282,10 +297,14 @@ func (r *binaryDecoder) readFBJID() (any, error) {
 	} else if server != types.MessengerServer {
 		return nil, fmt.Errorf("%w: expected %q, got %q", ErrInvalidJIDType, types.MessengerServer, server)
 	}
+	userStr, ok := user.(string)
+	if !ok {
+		return nil, fmt.Errorf("%w: user is %T", ErrInvalidJIDType, user)
+	}
 	return types.JID{
-		User:   user.(string),
+		User:   userStr,
 		Device: uint16(device),
-		Server: server.(string),
+		Server: types.MessengerServer,
 	}, nil
 }
 
@@ -302,7 +321,11 @@ func (r *binaryDecoder) readADJID() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return types.NewADJID(user.(string), agent, device), nil
+	userStr, ok := user.(string)
+	if !ok {
+		return nil, fmt.Errorf("%w: user is %T", ErrInvalidJIDType, user)
+	}
+	return types.NewADJID(userStr, agent, device), nil
 }
 
 func (r *binaryDecoder) readAttributes(n int) (Attrs, error) {
