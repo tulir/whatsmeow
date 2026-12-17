@@ -453,6 +453,9 @@ func (cli *Client) handleMexNotification(ctx context.Context, node *waBinary.Nod
 		if !ok {
 			continue
 		}
+		if cli.handleUsernameMexNotification(mnd, childData) {
+			continue
+		}
 		var wrapper newsLetterEventWrapper
 		err := json.Unmarshal(childData, &wrapper)
 		if err != nil {
