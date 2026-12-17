@@ -598,11 +598,15 @@ const (
 		INSERT INTO whatsmeow_contacts (our_jid, their_jid, business_name) VALUES ($1, $2, $3)
 		ON CONFLICT (our_jid, their_jid) DO UPDATE SET business_name=excluded.business_name
 	`
+	putContactUsernameQuery = `
+		INSERT INTO whatsmeow_contacts (our_jid, their_jid, username) VALUES ($1, $2, $3)
+		ON CONFLICT (our_jid, their_jid) DO UPDATE SET username=excluded.username
+	`
 	getContactQuery = `
-		SELECT first_name, full_name, push_name, business_name, redacted_phone FROM whatsmeow_contacts WHERE our_jid=$1 AND their_jid=$2
+		SELECT first_name, full_name, push_name, business_name, redacted_phone, username FROM whatsmeow_contacts WHERE our_jid=$1 AND their_jid=$2
 	`
 	getAllContactsQuery = `
-		SELECT their_jid, first_name, full_name, push_name, business_name, redacted_phone FROM whatsmeow_contacts WHERE our_jid=$1
+		SELECT their_jid, first_name, full_name, push_name, business_name, redacted_phone, username FROM whatsmeow_contacts WHERE our_jid=$1
 	`
 )
 
@@ -612,6 +616,10 @@ var putContactNamesMassInsertBuilder = dbutil.NewMassInsertBuilder[store.Contact
 
 var putRedactedPhonesMassInsertBuilder = dbutil.NewMassInsertBuilder[store.RedactedPhoneEntry, [1]any](
 	putRedactedPhoneQuery, "($1, $%d, $%d)",
+)
+
+var putContactUsernamesMassInsertBuilder = dbutil.NewMassInsertBuilder[store.ContactUsernameEntry, [1]any](
+	putContactUsernameQuery, "($1, $%d, $%d)",
 )
 
 func (s *SQLStore) PutPushName(ctx context.Context, user types.JID, pushName string) (bool, string, error) {
@@ -746,14 +754,67 @@ func (s *SQLStore) PutManyRedactedPhones(ctx context.Context, entries []store.Re
 	return nil
 }
 
+func (s *SQLStore) PutContactUsername(ctx context.Context, user types.JID, username string) error {
+	s.contactCacheLock.Lock()
+	defer s.contactCacheLock.Unlock()
+
+	cached, err := s.getContact(ctx, user)
+	if err != nil {
+		return err
+	}
+	if cached.Username != username {
+		_, err = s.db.Exec(ctx, putContactUsernameQuery, s.JID, user, username)
+		if err != nil {
+			return err
+		}
+		cached.Username = username
+		cached.Found = true
+	}
+	return nil
+}
+
+func (s *SQLStore) PutManyContactUsernames(ctx context.Context, entries []store.ContactUsernameEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	// Deduplication keeps the first entry, but the last one is the newest
+	entries = slices.Clone(entries)
+	slices.Reverse(entries)
+	entries = exslices.DeduplicateUnsortedOverwriteFunc(entries, func(t store.ContactUsernameEntry) types.JID {
+		return t.JID
+	})
+	s.contactCacheLock.Lock()
+	defer s.contactCacheLock.Unlock()
+	err := s.db.DoTxn(ctx, nil, func(ctx context.Context) error {
+		for slice := range slices.Chunk(entries, contactBatchSize) {
+			query, vars := putContactUsernamesMassInsertBuilder.Build([1]any{s.JID}, slice)
+			_, err := s.db.Exec(ctx, query, vars...)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if cached, ok := s.contactCache[entry.JID]; ok {
+			cached.Username = entry.Username
+			cached.Found = true
+		}
+	}
+	return nil
+}
+
 func (s *SQLStore) getContact(ctx context.Context, user types.JID) (*types.ContactInfo, error) {
 	cached, ok := s.contactCache[user]
 	if ok {
 		return cached, nil
 	}
 
-	var first, full, push, business, redactedPhone sql.NullString
-	err := s.db.QueryRow(ctx, getContactQuery, s.JID, user).Scan(&first, &full, &push, &business, &redactedPhone)
+	var first, full, push, business, redactedPhone, username sql.NullString
+	err := s.db.QueryRow(ctx, getContactQuery, s.JID, user).Scan(&first, &full, &push, &business, &redactedPhone, &username)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
@@ -764,6 +825,7 @@ func (s *SQLStore) getContact(ctx context.Context, user types.JID) (*types.Conta
 		PushName:      push.String,
 		BusinessName:  business.String,
 		RedactedPhone: redactedPhone.String,
+		Username:      username.String,
 	}
 	s.contactCache[user] = info
 	return info, nil
@@ -786,8 +848,8 @@ type contactTuple struct {
 
 var convertContactRow = dbutil.ConvertRowFn[*contactTuple](func(rows dbutil.Scannable) (*contactTuple, error) {
 	var jid types.JID
-	var first, full, push, business, redactedPhone sql.NullString
-	err := rows.Scan(&jid, &first, &full, &push, &business, &redactedPhone)
+	var first, full, push, business, redactedPhone, username sql.NullString
+	err := rows.Scan(&jid, &first, &full, &push, &business, &redactedPhone, &username)
 	if err != nil {
 		return nil, fmt.Errorf("error scanning row: %w", err)
 	}
@@ -800,6 +862,7 @@ var convertContactRow = dbutil.ConvertRowFn[*contactTuple](func(rows dbutil.Scan
 			PushName:      push.String,
 			BusinessName:  business.String,
 			RedactedPhone: redactedPhone.String,
+			Username:      username.String,
 		},
 	}, nil
 })
