@@ -260,6 +260,34 @@ func BuildStar(target, sender types.JID, messageID types.MessageID, fromMe, star
 	}
 }
 
+// BuildDeleteForMe builds an app state patch for deleting a message only for the current user.
+//
+// The patch can be sent with Client.SendAppState.
+func BuildDeleteForMe(target, sender types.JID, messageID types.MessageID, fromMe bool, messageTimestamp time.Time, deleteMedia bool) PatchInfo {
+	isFromMe := "0"
+	if fromMe {
+		isFromMe = "1"
+	}
+	// The sender is only included for messages from other people in groups.
+	senderJID := "0"
+	if !fromMe && target.Server == types.GroupServer && !sender.IsEmpty() {
+		senderJID = sender.ToNonAD().String()
+	}
+	return PatchInfo{
+		Type: WAPatchRegularHigh,
+		Mutations: []MutationInfo{{
+			Index:   []string{IndexDeleteMessageForMe, target.String(), messageID, isFromMe, senderJID},
+			Version: 3,
+			Value: &waSyncAction.SyncActionValue{
+				DeleteMessageForMeAction: &waSyncAction.DeleteMessageForMeAction{
+					DeleteMedia:      &deleteMedia,
+					MessageTimestamp: new(messageTimestamp.Unix()),
+				},
+			},
+		}},
+	}
+}
+
 func (proc *Processor) EncodePatch(ctx context.Context, keyID []byte, state HashState, patchInfo PatchInfo) ([]byte, error) {
 	keys, err := proc.getAppStateKey(ctx, keyID)
 	if err != nil {
