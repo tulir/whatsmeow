@@ -213,12 +213,18 @@ type Blocklist struct {
 }
 
 func (bl *Blocklist) LIDs() []JID {
+	if bl == nil {
+		return nil
+	}
 	return exslices.CastFunc[JID](bl.Items, func(item BlocklistItem) JID {
 		return item.LID
 	})
 }
 
 func (bl *Blocklist) IsBlocked(jid JID) bool {
+	if bl == nil || jid.IsEmpty() {
+		return false
+	}
 	for _, item := range bl.Items {
 		if item.LID == jid || item.PN == jid {
 			return true
