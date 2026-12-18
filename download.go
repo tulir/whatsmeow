@@ -346,14 +346,18 @@ func shouldRetryMediaDownload(err error) bool {
 		(errors.As(err, &httpErr) && retryafter.Should(httpErr.StatusCode, true))
 }
 
+const maxMediaDownloadRetries = 5
+
 func (cli *Client) downloadPossiblyEncryptedMediaWithRetries(ctx context.Context, url string, checksum []byte) (file, mac []byte, err error) {
-	for retryNum := range 5 {
+	for retryNum := range maxMediaDownloadRetries {
 		if checksum == nil {
 			file, err = cli.downloadMedia(ctx, url)
 		} else {
 			file, mac, err = cli.downloadEncryptedMedia(ctx, url, checksum)
 		}
 		if err == nil || !shouldRetryMediaDownload(err) {
+			return
+		} else if retryNum >= maxMediaDownloadRetries-1 {
 			return
 		}
 		retryDuration := time.Duration(retryNum+1) * time.Second
