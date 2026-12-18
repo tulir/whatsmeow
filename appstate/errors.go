@@ -15,5 +15,6 @@ var (
 	ErrMismatchingPatchMAC              = errors.New("mismatching patch MAC")
 	ErrMismatchingContentMAC            = errors.New("mismatching content MAC")
 	ErrMismatchingIndexMAC              = errors.New("mismatching index MAC")
+	ErrInvalidValueBlobLength           = errors.New("mutation value blob is too short")
 	ErrKeyNotFound                      = errors.New("didn't find app state key")
 )

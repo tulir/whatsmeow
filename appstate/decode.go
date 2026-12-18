@@ -148,7 +148,11 @@ func (proc *Processor) decodeMutation(
 		return
 	}
 	content := bytes.Clone(mutation.GetRecord().GetValue().GetBlob())
-	content, valueMAC = content[:len(content)-32], content[len(content)-32:]
+	if len(content) < valueIVLength+valueMACLength {
+		err = fmt.Errorf("failed to decode mutation #%d: %w: got %d bytes, need at least %d", i+1, ErrInvalidValueBlobLength, len(content), valueIVLength+valueMACLength)
+		return
+	}
+	content, valueMAC = content[:len(content)-valueMACLength], content[len(content)-valueMACLength:]
 	if validateMACs {
 		expectedValueMAC := generateContentMAC(mutation.GetOperation(), content, keyID, keys.ValueMAC)
 		if !hmac.Equal(expectedValueMAC, valueMAC) {
@@ -156,7 +160,7 @@ func (proc *Processor) decodeMutation(
 			return
 		}
 	}
-	iv, content := content[:16], content[16:]
+	iv, content := content[:valueIVLength], content[valueIVLength:]
 	plaintext, err := cbcutil.Decrypt(keys.ValueEncryption, iv, content)
 	if err != nil {
 		err = fmt.Errorf("failed to decrypt mutation #%d: %w", i+1, err)
@@ -325,8 +329,7 @@ func (proc *Processor) validatePatch(
 		for i := maxIndex - 1; i >= 0; i-- {
 			if hmac.Equal(patch.Mutations[i].GetRecord().GetIndex().GetBlob(), indexMAC) {
 				if patch.Mutations[i].GetOperation() == waServerSync.SyncdMutation_SET {
-					value := patch.Mutations[i].GetRecord().GetValue().GetBlob()
-					return value[len(value)-32:], nil
+					return getValueMAC(patch.Mutations[i].GetRecord().GetValue().GetBlob())
 				}
 				// Found a REMOVE operation, no previous value
 				return nil, nil
@@ -353,7 +356,12 @@ func (proc *Processor) validatePatch(
 			return
 		}
 		err = nil
-		patchMAC := generatePatchMAC(patch, patchName, keys.PatchMAC, patch.GetVersion().GetVersion())
+		var patchMAC []byte
+		patchMAC, err = generatePatchMAC(patch, patchName, keys.PatchMAC, patch.GetVersion().GetVersion())
+		if err != nil {
+			err = fmt.Errorf("failed to generate patch v%d MAC: %w", version, err)
+			return
+		}
 		if !hmac.Equal(patchMAC, patch.GetPatchMAC()) {
 			err = fmt.Errorf("failed to verify patch v%d with key %X: %w", version, patch.GetKeyID().GetID(), ErrMismatchingPatchMAC)
 			return

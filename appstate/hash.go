@@ -36,14 +36,30 @@ type HashState struct {
 	Hash    [128]byte
 }
 
+const (
+	valueMACLength = 32
+	valueIVLength  = 16
+)
+
+// getValueMAC returns the value MAC at the end of a mutation value blob.
+func getValueMAC(blob []byte) ([]byte, error) {
+	if len(blob) < valueMACLength {
+		return nil, fmt.Errorf("%w: got %d bytes, need at least %d", ErrInvalidValueBlobLength, len(blob), valueMACLength)
+	}
+	return blob[len(blob)-valueMACLength:], nil
+}
+
 func (hs *HashState) updateHash(mutations []*waServerSync.SyncdMutation, getPrevSetValueMAC func(indexMAC []byte, maxIndex int) ([]byte, error)) ([]error, error) {
 	var added, removed [][]byte
 	var warnings []error
 
 	for i, mutation := range mutations {
 		if mutation.GetOperation() == waServerSync.SyncdMutation_SET {
-			value := mutation.GetRecord().GetValue().GetBlob()
-			added = append(added, value[len(value)-32:])
+			valueMAC, err := getValueMAC(mutation.GetRecord().GetValue().GetBlob())
+			if err != nil {
+				return warnings, fmt.Errorf("mutation #%d: %w", i+1, err)
+			}
+			added = append(added, valueMAC)
 		}
 		indexMAC := mutation.GetRecord().GetIndex().GetBlob()
 		removal, err := getPrevSetValueMAC(indexMAC, i)
@@ -82,16 +98,19 @@ func (hs *HashState) generateSnapshotMAC(name WAPatchName, key []byte) []byte {
 	return concatAndHMAC(sha256.New, key, hs.Hash[:], uint64ToBytes(hs.Version), []byte(name))
 }
 
-func generatePatchMAC(patch *waServerSync.SyncdPatch, name WAPatchName, key []byte, version uint64) []byte {
+func generatePatchMAC(patch *waServerSync.SyncdPatch, name WAPatchName, key []byte, version uint64) ([]byte, error) {
 	dataToHash := make([][]byte, len(patch.GetMutations())+3)
 	dataToHash[0] = patch.GetSnapshotMAC()
 	for i, mutation := range patch.Mutations {
-		val := mutation.GetRecord().GetValue().GetBlob()
-		dataToHash[i+1] = val[len(val)-32:]
+		valueMAC, err := getValueMAC(mutation.GetRecord().GetValue().GetBlob())
+		if err != nil {
+			return nil, fmt.Errorf("mutation #%d: %w", i+1, err)
+		}
+		dataToHash[i+1] = valueMAC
 	}
 	dataToHash[len(dataToHash)-2] = uint64ToBytes(version)
 	dataToHash[len(dataToHash)-1] = []byte(name)
-	return concatAndHMAC(sha256.New, key, dataToHash...)
+	return concatAndHMAC(sha256.New, key, dataToHash...), nil
 }
 
 func generateContentMAC(operation waServerSync.SyncdMutation_SyncdOperation, data, keyID, key []byte) []byte {
