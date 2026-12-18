@@ -118,8 +118,20 @@ func (cli *Client) DownloadMediaWithPathToFile(
 			return fmt.Errorf("failed to download media from last host: %w", err)
 		}
 		cli.Log.Warnf("Failed to download media: %s, trying with next host...", err)
+		if resetErr := resetFile(file); resetErr != nil {
+			return fmt.Errorf("failed to reset file: %w (download error: %w)", resetErr, err)
+		}
 	}
 	return err
+}
+
+func resetFile(file File) error {
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("failed to seek file: %w", err)
+	} else if err = file.Truncate(0); err != nil {
+		return fmt.Errorf("failed to truncate file: %w", err)
+	}
+	return nil
 }
 
 func (cli *Client) downloadAndDecryptToFile(
@@ -165,7 +177,7 @@ func (cli *Client) downloadAndDecryptToFile(
 }
 
 func (cli *Client) downloadPossiblyEncryptedMediaWithRetriesToFile(ctx context.Context, url string, checksum []byte, file File) (mac []byte, err error) {
-	for retryNum := range 5 {
+	for retryNum := range maxMediaDownloadRetries {
 		if checksum == nil {
 			_, _, err = cli.downloadMediaToFile(ctx, url, file)
 		} else {
@@ -173,15 +185,16 @@ func (cli *Client) downloadPossiblyEncryptedMediaWithRetriesToFile(ctx context.C
 		}
 		if err == nil || !shouldRetryMediaDownload(err) {
 			return
+		} else if retryNum >= maxMediaDownloadRetries-1 {
+			return nil, err
 		}
 		retryDuration := time.Duration(retryNum+1) * time.Second
 		if httpErr, ok := errors.AsType[DownloadHTTPError](err); ok {
 			retryDuration = retryafter.Parse(httpErr.Response.Header.Get("Retry-After"), retryDuration)
 		}
 		cli.Log.Warnf("Failed to download media due to network error: %v, retrying in %s...", err, retryDuration)
-		_, err = file.Seek(0, io.SeekStart)
-		if err != nil {
-			return nil, fmt.Errorf("failed to seek to start of file to retry download: %w", err)
+		if resetErr := resetFile(file); resetErr != nil {
+			return nil, fmt.Errorf("failed to reset file: %w (download error: %w)", resetErr, err)
 		}
 		select {
 		case <-ctx.Done():
