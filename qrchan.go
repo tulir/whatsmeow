@@ -67,18 +67,57 @@ type qrChannel struct {
 	rotateAdv chan *events.RotateADVSecret
 }
 
-func (qrc *qrChannel) close() bool {
-	return !qrc.closed.Swap(true)
+// finish marks the channel as closed, optionally sends a final item and then closes the output channel.
+// It returns false if the channel was already closed, in which case nothing is sent.
+func (qrc *qrChannel) finish(final *QRChannelItem) bool {
+	qrc.Lock()
+	defer qrc.Unlock()
+	if qrc.closed.Swap(true) {
+		return false
+	}
+	close(qrc.stopQRs)
+	if final != nil {
+		select {
+		case qrc.output <- *final:
+		default:
+			qrc.log.Warnf("Output channel didn't accept final item %s, dropping it", final.Event)
+		}
+	}
+	close(qrc.output)
+	return true
+}
+
+// send writes a non-terminal item to the output channel unless it's closed.
+// The item is dropped if the output buffer is full, so the lock is never held for long.
+func (qrc *qrChannel) send(item QRChannelItem) (sent, closed bool) {
+	qrc.Lock()
+	defer qrc.Unlock()
+	if qrc.closed.Load() {
+		return false, true
+	}
+	select {
+	case qrc.output <- item:
+		return true, false
+	default:
+		return false, false
+	}
+}
+
+func (qrc *qrChannel) sendOrWarn(item QRChannelItem) {
+	sent, closed := qrc.send(item)
+	if closed {
+		qrc.log.Debugf("Dropping item %s, channel is closed", item.Event)
+	} else if !sent {
+		qrc.log.Warnf("Output channel didn't accept item %s", item.Event)
+	}
 }
 
 func (qrc *qrChannel) emitQRs(codes []string) {
 	var nextCode string
 	for {
 		if len(codes) == 0 {
-			if qrc.close() {
+			if qrc.finish(&QRChannelTimeout) {
 				qrc.log.Debugf("Ran out of QR codes, closing channel with status %s and disconnecting client", QRChannelTimeout.Event)
-				qrc.output <- QRChannelTimeout
-				close(qrc.output)
 				go qrc.cli.RemoveEventHandler(qrc.handlerID)
 				qrc.cli.Disconnect()
 			} else {
@@ -95,12 +134,13 @@ func (qrc *qrChannel) emitQRs(codes []string) {
 		}
 		nextCode, codes = codes[0], codes[1:]
 		qrc.log.Debugf("Emitting QR code %s", nextCode)
-		select {
-		case qrc.output <- QRChannelItem{Code: nextCode, Timeout: timeout, Event: QRChannelEventCode}:
-		default:
+		sent, closed := qrc.send(QRChannelItem{Code: nextCode, Timeout: timeout, Event: QRChannelEventCode})
+		if closed {
+			qrc.log.Debugf("QR code channel is closed, exiting QR emitter")
+			return
+		} else if !sent {
 			qrc.log.Debugf("Output channel didn't accept code, exiting QR emitter")
-			if qrc.close() {
-				close(qrc.output)
+			if qrc.finish(nil) {
 				go qrc.cli.RemoveEventHandler(qrc.handlerID)
 				qrc.cli.Disconnect()
 			}
@@ -124,11 +164,11 @@ func (qrc *qrChannel) emitQRs(codes []string) {
 			codes = newCodes
 		case <-qrc.ctx.Done():
 			qrc.log.Debugf("Context is done, stopping QR emitter")
-			if qrc.close() {
-				close(qrc.output)
+			if qrc.finish(nil) {
 				go qrc.cli.RemoveEventHandler(qrc.handlerID)
 				qrc.cli.Disconnect()
 			}
+			return
 		}
 	}
 }
@@ -153,36 +193,36 @@ func (qrc *qrChannel) handleEvent(rawEvt any) {
 		return
 	case *events.QRScannedWithoutMultidevice:
 		qrc.log.Debugf("QR code scanned without multidevice enabled")
-		qrc.output <- QRChannelScannedWithoutMultidevice
+		qrc.sendOrWarn(QRChannelScannedWithoutMultidevice)
 		return
 	case *events.PairPasskeyRequest:
-		qrc.output <- QRChannelItem{
+		qrc.sendOrWarn(QRChannelItem{
 			Event:          QRChannelEventPasskeyRequest,
 			PasskeyRequest: evt,
-		}
+		})
 		return
 	case *events.PairPasskeyConfirmation:
 		if evt.SkipHandoffUX {
 			qrc.log.Debugf("Sending automatic passkey confirmation")
 			err := qrc.cli.SendPasskeyConfirmation(qrc.ctx)
 			if err != nil {
-				qrc.output <- QRChannelItem{
+				qrc.sendOrWarn(QRChannelItem{
 					Event: QRChannelEventError,
 					Error: fmt.Errorf("failed to send passkey confirmation automatically: %w", err),
-				}
+				})
 			}
 		} else {
-			qrc.output <- QRChannelItem{
+			qrc.sendOrWarn(QRChannelItem{
 				Event:               QRChannelEventPasskeyResponse,
 				PasskeyConfirmation: evt,
-			}
+			})
 		}
 		return
 	case *events.PairPasskeyError:
-		qrc.output <- QRChannelItem{
+		qrc.sendOrWarn(QRChannelItem{
 			Event: QRChannelEventError,
 			Error: evt.Error,
-		}
+		})
 		return
 	case *events.ClientOutdated:
 		outputType = QRChannelClientOutdated
@@ -200,16 +240,13 @@ func (qrc *qrChannel) handleEvent(rawEvt any) {
 	default:
 		return
 	}
-	close(qrc.stopQRs)
-	if qrc.close() {
-		qrc.log.Debugf("Closing channel with status %+v", outputType)
-		qrc.output <- outputType
-		close(qrc.output)
+	if qrc.finish(&outputType) {
+		qrc.log.Debugf("Closed channel with status %+v", outputType)
+		// Has to be done in background because otherwise there's a deadlock with eventHandlersLock
+		go qrc.cli.RemoveEventHandler(qrc.handlerID)
 	} else {
 		qrc.log.Debugf("Got status %+v, but channel is already closed", outputType)
 	}
-	// Has to be done in background because otherwise there's a deadlock with eventHandlersLock
-	go qrc.cli.RemoveEventHandler(qrc.handlerID)
 }
 
 // GetQRChannel returns a channel that automatically outputs a new QR code when the previous one expires.
