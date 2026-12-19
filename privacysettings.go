@@ -84,22 +84,7 @@ func (cli *Client) SetPrivacySetting(ctx context.Context, name types.PrivacySett
 		return settings, err
 	}
 	settings = *settingsPtr
-	switch name {
-	case types.PrivacySettingTypeGroupAdd:
-		settings.GroupAdd = value
-	case types.PrivacySettingTypeLastSeen:
-		settings.LastSeen = value
-	case types.PrivacySettingTypeStatus:
-		settings.Status = value
-	case types.PrivacySettingTypeProfile:
-		settings.Profile = value
-	case types.PrivacySettingTypeReadReceipts:
-		settings.ReadReceipts = value
-	case types.PrivacySettingTypeOnline:
-		settings.Online = value
-	case types.PrivacySettingTypeCallAdd:
-		settings.CallAdd = value
-	}
+	applyPrivacySetting(&settings, nil, name, value)
 	cli.privacySettingsCache.Store(&settings)
 	return
 }
@@ -120,6 +105,61 @@ func (cli *Client) SetDefaultDisappearingTimer(ctx context.Context, timer time.D
 	return
 }
 
+func applyPrivacySetting(settings *types.PrivacySettings, evt *events.PrivacySettings, name types.PrivacySettingType, value types.PrivacySetting) {
+	switch name {
+	case types.PrivacySettingTypeGroupAdd:
+		settings.GroupAdd = value
+		if evt != nil {
+			evt.GroupAddChanged = true
+		}
+	case types.PrivacySettingTypeLastSeen:
+		settings.LastSeen = value
+		if evt != nil {
+			evt.LastSeenChanged = true
+		}
+	case types.PrivacySettingTypeStatus:
+		settings.Status = value
+		if evt != nil {
+			evt.StatusChanged = true
+		}
+	case types.PrivacySettingTypeProfile:
+		settings.Profile = value
+		if evt != nil {
+			evt.ProfileChanged = true
+		}
+	case types.PrivacySettingTypeReadReceipts:
+		settings.ReadReceipts = value
+		if evt != nil {
+			evt.ReadReceiptsChanged = true
+		}
+	case types.PrivacySettingTypeOnline:
+		settings.Online = value
+		if evt != nil {
+			evt.OnlineChanged = true
+		}
+	case types.PrivacySettingTypeCallAdd:
+		settings.CallAdd = value
+		if evt != nil {
+			evt.CallAddChanged = true
+		}
+	case types.PrivacySettingTypeMessages:
+		settings.Messages = value
+		if evt != nil {
+			evt.MessagesChanged = true
+		}
+	case types.PrivacySettingTypeDefense:
+		settings.Defense = value
+		if evt != nil {
+			evt.DefenseChanged = true
+		}
+	case types.PrivacySettingTypeStickers:
+		settings.Stickers = value
+		if evt != nil {
+			evt.StickersChanged = true
+		}
+	}
+}
+
 func (cli *Client) parsePrivacySettings(privacyNode *waBinary.Node, settings *types.PrivacySettings) *events.PrivacySettings {
 	var evt events.PrivacySettings
 	for _, child := range privacyNode.GetChildren() {
@@ -129,39 +169,9 @@ func (cli *Client) parsePrivacySettings(privacyNode *waBinary.Node, settings *ty
 		ag := child.AttrGetter()
 		name := types.PrivacySettingType(ag.String("name"))
 		value := types.PrivacySetting(ag.String("value"))
-		switch name {
-		case types.PrivacySettingTypeGroupAdd:
-			settings.GroupAdd = value
-			evt.GroupAddChanged = true
-		case types.PrivacySettingTypeLastSeen:
-			settings.LastSeen = value
-			evt.LastSeenChanged = true
-		case types.PrivacySettingTypeStatus:
-			settings.Status = value
-			evt.StatusChanged = true
-		case types.PrivacySettingTypeProfile:
-			settings.Profile = value
-			evt.ProfileChanged = true
-		case types.PrivacySettingTypeReadReceipts:
-			settings.ReadReceipts = value
-			evt.ReadReceiptsChanged = true
-		case types.PrivacySettingTypeOnline:
-			settings.Online = value
-			evt.OnlineChanged = true
-		case types.PrivacySettingTypeCallAdd:
-			settings.CallAdd = value
-			evt.CallAddChanged = true
-		case types.PrivacySettingTypeMessages:
-			settings.Messages = value
-			evt.MessagesChanged = true
-		case types.PrivacySettingTypeDefense:
-			settings.Defense = value
-			evt.DefenseChanged = true
-		case types.PrivacySettingTypeStickers:
-			settings.Stickers = value
-			evt.StickersChanged = true
-		}
+		applyPrivacySetting(settings, &evt, name, value)
 	}
+	evt.NewSettings = *settings
 	return &evt
 }
 
@@ -172,7 +182,8 @@ func (cli *Client) handlePrivacySettingsNotification(ctx context.Context, privac
 		cli.Log.Errorf("Failed to fetch privacy settings when handling change: %v", err)
 		return
 	}
-	evt := cli.parsePrivacySettings(privacyNode, settings)
-	cli.privacySettingsCache.Store(settings)
+	settingsCopy := *settings
+	evt := cli.parsePrivacySettings(privacyNode, &settingsCopy)
+	cli.privacySettingsCache.Store(&settingsCopy)
 	cli.dispatchEvent(evt)
 }
