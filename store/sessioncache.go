@@ -56,6 +56,18 @@ func getCachedSession(ctx context.Context, addr string) *record.Session {
 	return sess.Record
 }
 
+func hasCachedSession(ctx context.Context, addr string) (found, ok bool) {
+	cache := getSessionCache(ctx)
+	if cache == nil {
+		return false, false
+	}
+	sess, ok := cache.Get(addr)
+	if !ok {
+		return false, false
+	}
+	return sess.Found, true
+}
+
 func putCachedSession(ctx context.Context, addr string, record *record.Session) bool {
 	cache := getSessionCache(ctx)
 	if cache == nil {
