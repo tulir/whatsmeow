@@ -135,6 +135,10 @@ func (s *CachedLIDMap) GetPNForLID(ctx context.Context, lid types.JID) (types.JI
 	)
 }
 
+// manyLIDBatchSize is the maximum number of phone numbers to put in a single IN clause
+// when the database doesn't support passing arrays (see manySessionBatchSize).
+const manyLIDBatchSize = 500
+
 func (s *CachedLIDMap) GetManyLIDsForPNs(ctx context.Context, pns []types.JID) (map[types.JID]types.JID, error) {
 	if len(pns) == 0 {
 		return nil, nil
@@ -165,33 +169,37 @@ func (s *CachedLIDMap) GetManyLIDsForPNs(ctx context.Context, pns []types.JID) (
 	s.lidCacheLock.Lock()
 	defer s.lidCacheLock.Unlock()
 
-	var res dbutil.RowIter[store.LIDMapping]
-	if s.db.Dialect == dbutil.Postgres && PostgresArrayWrapper != nil {
-		res = convertLIDRow.NewRowIter(s.db.Query(
-			ctx,
-			`SELECT lid, pn FROM whatsmeow_lid_map WHERE pn = ANY($1)`,
-			PostgresArrayWrapper(missingPNs),
-		))
-	} else {
-		placeholders := make([]string, len(missingPNs))
-		for i := range missingPNs {
-			placeholders[i] = fmt.Sprintf("$%d", i+1)
-		}
-		res = convertLIDRow.NewRowIter(s.db.Query(
-			ctx,
-			fmt.Sprintf(`SELECT lid, pn FROM whatsmeow_lid_map WHERE pn IN (%s)`, strings.Join(placeholders, ",")),
-			exslices.CastToAny(missingPNs)...,
-		))
-	}
-	err := s.scanManyLids(res, func(lid, pn string) {
+	scanMapping := func(lid, pn string) {
 		for _, dev := range missingPNDevices[pn] {
 			lidDev := dev
 			lidDev.Server = types.HiddenUserServer
 			lidDev.User = lid
 			result[dev] = lidDev
 		}
-	})
-	return result, err
+	}
+	if s.db.Dialect == dbutil.Postgres && PostgresArrayWrapper != nil {
+		res := convertLIDRow.NewRowIter(s.db.Query(
+			ctx,
+			`SELECT lid, pn FROM whatsmeow_lid_map WHERE pn = ANY($1)`,
+			PostgresArrayWrapper(missingPNs),
+		))
+		return result, s.scanManyLids(res, scanMapping)
+	}
+	for slice := range slices.Chunk(missingPNs, manyLIDBatchSize) {
+		placeholders := make([]string, len(slice))
+		for i := range slice {
+			placeholders[i] = fmt.Sprintf("$%d", i+1)
+		}
+		res := convertLIDRow.NewRowIter(s.db.Query(
+			ctx,
+			fmt.Sprintf(`SELECT lid, pn FROM whatsmeow_lid_map WHERE pn IN (%s)`, strings.Join(placeholders, ",")),
+			exslices.CastToAny(slice)...,
+		))
+		if err := s.scanManyLids(res, scanMapping); err != nil {
+			return result, err
+		}
+	}
+	return result, nil
 }
 
 func (s *CachedLIDMap) PutLIDMapping(ctx context.Context, lid, pn types.JID) error {

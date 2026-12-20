@@ -171,35 +171,45 @@ var sessionScanner = dbutil.ConvertRowFn[addressSessionTuple](func(row dbutil.Sc
 	return
 })
 
+// manySessionBatchSize is the maximum number of addresses to put in a single IN clause
+// when the database doesn't support passing arrays. It must stay well below SQLite's
+// bind variable limit (999 in older versions, 32766 in newer ones).
+const manySessionBatchSize = 500
+
 func (s *SQLStore) GetManySessions(ctx context.Context, addresses []string) (map[string][]byte, error) {
 	if len(addresses) == 0 {
 		return nil, nil
 	}
 
-	var rows dbutil.Rows
-	var err error
-	if s.db.Dialect == dbutil.Postgres && PostgresArrayWrapper != nil {
-		rows, err = s.db.Query(ctx, getManySessionQueryPostgres, s.JID, PostgresArrayWrapper(addresses))
-	} else {
-		args := make([]any, len(addresses)+1)
-		placeholders := make([]string, len(addresses))
-		args[0] = s.JID
-		for i, addr := range addresses {
-			args[i+1] = addr
-			placeholders[i] = fmt.Sprintf("$%d", i+2)
-		}
-		rows, err = s.db.Query(ctx, fmt.Sprintf(getManySessionQueryGeneric, strings.Join(placeholders, ",")), args...)
-	}
 	result := make(map[string][]byte, len(addresses))
 	for _, addr := range addresses {
 		result[addr] = nil
 	}
-	err = sessionScanner.NewRowIter(rows, err).Iter(func(tuple addressSessionTuple) (bool, error) {
+	scanTuple := func(tuple addressSessionTuple) (bool, error) {
 		result[tuple.Address] = tuple.Session
 		return true, nil
-	})
-	if err != nil {
-		return nil, err
+	}
+	if s.db.Dialect == dbutil.Postgres && PostgresArrayWrapper != nil {
+		rows, err := s.db.Query(ctx, getManySessionQueryPostgres, s.JID, PostgresArrayWrapper(addresses))
+		err = sessionScanner.NewRowIter(rows, err).Iter(scanTuple)
+		if err != nil {
+			return nil, err
+		}
+		return result, nil
+	}
+	for slice := range slices.Chunk(addresses, manySessionBatchSize) {
+		args := make([]any, len(slice)+1)
+		placeholders := make([]string, len(slice))
+		args[0] = s.JID
+		for i, addr := range slice {
+			args[i+1] = addr
+			placeholders[i] = fmt.Sprintf("$%d", i+2)
+		}
+		rows, err := s.db.Query(ctx, fmt.Sprintf(getManySessionQueryGeneric, strings.Join(placeholders, ",")), args...)
+		err = sessionScanner.NewRowIter(rows, err).Iter(scanTuple)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return result, nil
 }
