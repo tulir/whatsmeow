@@ -7,6 +7,7 @@
 package richresponse
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 	"regexp"
@@ -20,10 +21,15 @@ type PrimitiveContainer struct {
 }
 
 func (pc *PrimitiveContainer) UnmarshalJSON(data []byte) error {
-	val, err := unmarshalWithTypeName[UnknownPrimitive](data, primitiveTypes)
-	if err == nil {
-		pc.Value = val.(Primitive)
+	pc.Value = nil
+	if len(data) == 0 || bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
 	}
+	val, err := unmarshalWithTypeName[UnknownPrimitive](data, primitiveTypes)
+	if err != nil {
+		return err
+	}
+	pc.Value = val.(Primitive)
 	return nil
 }
 
@@ -147,6 +153,9 @@ type TableRow struct {
 }
 
 func (tr *TableRow) String() string {
+	if tr == nil {
+		return ""
+	}
 	return strings.Join(tr.Cells, " | ")
 }
 

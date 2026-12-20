@@ -7,6 +7,7 @@
 package richresponse
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -36,10 +37,15 @@ func (vmc *ViewModelContainer) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	val, err := unmarshalWithTypeName[UnknownViewModel](wrapper.Model, viewModelTypes)
-	if err == nil {
-		vmc.Model = val.(ViewModel)
+	vmc.Model = nil
+	if len(wrapper.Model) == 0 || bytes.Equal(bytes.TrimSpace(wrapper.Model), []byte("null")) {
+		return nil
 	}
+	val, err := unmarshalWithTypeName[UnknownViewModel](wrapper.Model, viewModelTypes)
+	if err != nil {
+		return err
+	}
+	vmc.Model = val.(ViewModel)
 	return nil
 }
 
@@ -72,6 +78,9 @@ type GenAISingleLayoutViewModel struct {
 }
 
 func (vm *GenAISingleLayoutViewModel) String() string {
+	if vm == nil || vm.Primitive.Value == nil {
+		return ""
+	}
 	return vm.Primitive.Value.String()
 }
 
@@ -85,7 +94,13 @@ type MultiLayoutViewModel struct {
 }
 
 func (vm *MultiLayoutViewModel) String() string {
+	if vm == nil {
+		return ""
+	}
 	return strings.Join(exslices.CastFunc(vm.Primitives, func(from PrimitiveContainer) string {
+		if from.Value == nil {
+			return ""
+		}
 		return from.Value.String()
 	}), "\n")
 }
