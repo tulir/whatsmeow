@@ -139,7 +139,7 @@ const (
 )
 
 func convertQueryID(cli *Client, queryID string) string {
-	if payload := cli.Store.GetClientPayload(); payload.GetUserAgent().Platform == waWa6.ClientPayload_UserAgent_MACOS.Enum() || payload.GetWebInfo() == nil {
+	if payload := cli.Store.GetClientPayload(); payload.GetUserAgent().GetPlatform() == waWa6.ClientPayload_UserAgent_MACOS || payload.GetWebInfo() == nil {
 		switch queryID {
 		case queryFetchNewsletter:
 			return queryFetchNewsletterDesktop
