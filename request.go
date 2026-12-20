@@ -63,8 +63,10 @@ func (cli *Client) waitResponse(reqID string) chan *waBinary.Node {
 
 func (cli *Client) cancelResponse(reqID string, ch chan *waBinary.Node) {
 	cli.responseWaitersLock.Lock()
-	close(ch)
-	delete(cli.responseWaiters, reqID)
+	if waiter, ok := cli.responseWaiters[reqID]; ok && waiter == ch {
+		delete(cli.responseWaiters, reqID)
+		close(ch)
+	}
 	cli.responseWaitersLock.Unlock()
 }
 
@@ -74,16 +76,15 @@ func (cli *Client) receiveResponse(ctx context.Context, data *waBinary.Node) boo
 		return false
 	}
 	cli.responseWaitersLock.Lock()
+	defer cli.responseWaitersLock.Unlock()
 	waiter, ok := cli.responseWaiters[id]
 	if !ok {
-		cli.responseWaitersLock.Unlock()
 		return false
 	}
 	delete(cli.responseWaiters, id)
-	cli.responseWaitersLock.Unlock()
 	select {
 	case waiter <- data:
-	case <-ctx.Done():
+	default:
 	}
 	return true
 }
