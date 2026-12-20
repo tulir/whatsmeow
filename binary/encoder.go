@@ -61,8 +61,10 @@ func (w *binaryEncoder) pushString(value string) {
 	w.pushBytes([]byte(value))
 }
 
-func (w *binaryEncoder) writeByteLength(length int) {
-	if length < 256 {
+func (w *binaryEncoder) writeByteLength(length int) error {
+	if length < 0 {
+		return fmt.Errorf("length is negative: %d", length)
+	} else if length < 256 {
 		w.pushByte(token.Binary8)
 		w.pushInt8(length)
 	} else if length < (1 << 20) {
@@ -72,17 +74,18 @@ func (w *binaryEncoder) writeByteLength(length int) {
 		w.pushByte(token.Binary32)
 		w.pushInt32(length)
 	} else {
-		panic(fmt.Errorf("length is too large: %d", length))
+		return fmt.Errorf("length is too large: %d", length)
 	}
+	return nil
 }
 
 const tagSize = 1
 
-func (w *binaryEncoder) writeNode(n Node) {
+func (w *binaryEncoder) writeNode(n Node) error {
 	if n.Tag == "0" {
 		w.pushByte(token.List8)
 		w.pushByte(token.ListEmpty)
-		return
+		return nil
 	}
 
 	hasContent := 0
@@ -90,112 +93,145 @@ func (w *binaryEncoder) writeNode(n Node) {
 		hasContent = 1
 	}
 
-	w.writeListStart(2*w.countAttributes(n.Attrs) + tagSize + hasContent)
-	w.writeString(n.Tag)
-	w.writeAttributes(n.Attrs)
-	if n.Content != nil {
-		w.write(n.Content)
+	if err := w.writeListStart(2*w.countAttributes(n.Attrs) + tagSize + hasContent); err != nil {
+		return err
 	}
+	if err := w.writeString(n.Tag); err != nil {
+		return err
+	}
+	if err := w.writeAttributes(n.Attrs); err != nil {
+		return err
+	}
+	if n.Content != nil {
+		return w.write(n.Content)
+	}
+	return nil
 }
 
-func (w *binaryEncoder) write(data any) {
+func (w *binaryEncoder) write(data any) error {
 	switch typedData := data.(type) {
 	case nil:
 		w.pushByte(token.ListEmpty)
+		return nil
 	case types.JID:
-		w.writeJID(typedData)
+		return w.writeJID(typedData)
 	case string:
-		w.writeString(typedData)
+		return w.writeString(typedData)
 	case int:
-		w.writeString(strconv.Itoa(typedData))
+		return w.writeString(strconv.Itoa(typedData))
 	case int32:
-		w.writeString(strconv.FormatInt(int64(typedData), 10))
+		return w.writeString(strconv.FormatInt(int64(typedData), 10))
 	case uint:
-		w.writeString(strconv.FormatUint(uint64(typedData), 10))
+		return w.writeString(strconv.FormatUint(uint64(typedData), 10))
 	case uint32:
-		w.writeString(strconv.FormatUint(uint64(typedData), 10))
+		return w.writeString(strconv.FormatUint(uint64(typedData), 10))
 	case int64:
-		w.writeString(strconv.FormatInt(typedData, 10))
+		return w.writeString(strconv.FormatInt(typedData, 10))
 	case uint64:
-		w.writeString(strconv.FormatUint(typedData, 10))
+		return w.writeString(strconv.FormatUint(typedData, 10))
 	case bool:
-		w.writeString(strconv.FormatBool(typedData))
+		return w.writeString(strconv.FormatBool(typedData))
 	case []byte:
-		w.writeBytes(typedData)
+		return w.writeBytes(typedData)
 	case []Node:
-		w.writeListStart(len(typedData))
-		for _, n := range typedData {
-			w.writeNode(n)
+		if err := w.writeListStart(len(typedData)); err != nil {
+			return err
 		}
+		for _, n := range typedData {
+			if err := w.writeNode(n); err != nil {
+				return err
+			}
+		}
+		return nil
 	default:
-		panic(fmt.Errorf("%w: %T", ErrInvalidType, typedData))
+		return fmt.Errorf("%w: %T", ErrInvalidType, typedData)
 	}
 }
 
-func (w *binaryEncoder) writeString(data string) {
+func (w *binaryEncoder) writeString(data string) error {
 	var dictIndex byte
 	if tokenIndex, ok := token.IndexOfSingleToken(data); ok {
 		w.pushByte(tokenIndex)
+		return nil
 	} else if dictIndex, tokenIndex, ok = token.IndexOfDoubleByteToken(data); ok {
 		w.pushByte(token.Dictionary0 + dictIndex)
 		w.pushByte(tokenIndex)
+		return nil
 	} else if validateNibble(data) {
-		w.writePackedBytes(data, token.Nibble8)
+		return w.writePackedBytes(data, token.Nibble8)
 	} else if validateHex(data) {
-		w.writePackedBytes(data, token.Hex8)
+		return w.writePackedBytes(data, token.Hex8)
 	} else {
-		w.writeStringRaw(data)
+		return w.writeStringRaw(data)
 	}
 }
 
-func (w *binaryEncoder) writeBytes(value []byte) {
-	w.writeByteLength(len(value))
+func (w *binaryEncoder) writeBytes(value []byte) error {
+	if err := w.writeByteLength(len(value)); err != nil {
+		return err
+	}
 	w.pushBytes(value)
+	return nil
 }
 
-func (w *binaryEncoder) writeStringRaw(value string) {
-	w.writeByteLength(len(value))
+func (w *binaryEncoder) writeStringRaw(value string) error {
+	if err := w.writeByteLength(len(value)); err != nil {
+		return err
+	}
 	w.pushString(value)
+	return nil
 }
 
-func (w *binaryEncoder) writeJID(jid types.JID) {
+func (w *binaryEncoder) writeJID(jid types.JID) error {
 	if ((jid.Server == types.DefaultUserServer || jid.Server == types.HiddenUserServer) && jid.Device > 0) ||
 		jid.Server == types.HostedServer || jid.Server == types.HostedLIDServer {
+		if jid.Device > math.MaxUint8 {
+			return fmt.Errorf("AD JID device is too large: %d", jid.Device)
+		}
 		w.pushByte(token.ADJID)
 		w.pushByte(jid.ActualAgent())
 		w.pushByte(uint8(jid.Device))
-		w.writeString(jid.User)
+		return w.writeString(jid.User)
 	} else if jid.Server == types.MessengerServer {
 		w.pushByte(token.FBJID)
-		w.write(jid.User)
+		if err := w.write(jid.User); err != nil {
+			return err
+		}
 		w.pushInt16(int(jid.Device))
-		w.write(jid.Server)
+		return w.write(jid.Server)
 	} else if jid.Server == types.InteropServer {
 		w.pushByte(token.InteropJID)
-		w.write(jid.User)
+		if err := w.write(jid.User); err != nil {
+			return err
+		}
 		w.pushInt16(int(jid.Device))
 		w.pushInt16(int(jid.Integrator))
-		w.write(jid.Server)
+		return w.write(jid.Server)
 	} else {
 		w.pushByte(token.JIDPair)
 		if len(jid.User) == 0 {
 			w.pushByte(token.ListEmpty)
-		} else {
-			w.write(jid.User)
+		} else if err := w.write(jid.User); err != nil {
+			return err
 		}
-		w.write(jid.Server)
+		return w.write(jid.Server)
 	}
 }
 
-func (w *binaryEncoder) writeAttributes(attributes Attrs) {
+func (w *binaryEncoder) writeAttributes(attributes Attrs) error {
 	for key, val := range attributes {
 		if val == "" || val == nil {
 			continue
 		}
 
-		w.writeString(key)
-		w.write(val)
+		if err := w.writeString(key); err != nil {
+			return err
+		}
+		if err := w.write(val); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 func (w *binaryEncoder) countAttributes(attributes Attrs) (count int) {
@@ -208,21 +244,35 @@ func (w *binaryEncoder) countAttributes(attributes Attrs) (count int) {
 	return
 }
 
-func (w *binaryEncoder) writeListStart(listSize int) {
-	if listSize == 0 {
+func (w *binaryEncoder) writeListStart(listSize int) error {
+	if listSize < 0 {
+		return fmt.Errorf("list size is negative: %d", listSize)
+	} else if listSize == 0 {
 		w.pushByte(byte(token.ListEmpty))
 	} else if listSize < 256 {
 		w.pushByte(byte(token.List8))
 		w.pushInt8(listSize)
-	} else {
+	} else if listSize <= math.MaxUint16 {
 		w.pushByte(byte(token.List16))
 		w.pushInt16(listSize)
+	} else {
+		return fmt.Errorf("list size is too large: %d", listSize)
 	}
+	return nil
 }
 
-func (w *binaryEncoder) writePackedBytes(value string, dataType int) {
+func (w *binaryEncoder) writePackedBytes(value string, dataType int) error {
 	if len(value) > token.PackedMax {
-		panic(fmt.Errorf("too many bytes to pack: %d", len(value)))
+		return fmt.Errorf("too many bytes to pack: %d", len(value))
+	}
+
+	var packer func(byte) byte
+	if dataType == token.Nibble8 {
+		packer = packNibble
+	} else if dataType == token.Hex8 {
+		packer = packHex
+	} else {
+		return fmt.Errorf("invalid packed byte data type %v", dataType)
 	}
 
 	w.pushByte(byte(dataType))
@@ -232,21 +282,13 @@ func (w *binaryEncoder) writePackedBytes(value string, dataType int) {
 		roundedLength |= 128
 	}
 	w.pushByte(roundedLength)
-	var packer func(byte) byte
-	if dataType == token.Nibble8 {
-		packer = packNibble
-	} else if dataType == token.Hex8 {
-		packer = packHex
-	} else {
-		// This should only be called with the correct values
-		panic(fmt.Errorf("invalid packed byte data type %v", dataType))
-	}
 	for i, l := 0, len(value)/2; i < l; i++ {
 		w.pushByte(w.packBytePair(packer, value[2*i], value[2*i+1]))
 	}
 	if len(value)%2 != 0 {
 		w.pushByte(w.packBytePair(packer, value[len(value)-1], '\x00'))
 	}
+	return nil
 }
 
 func (w *binaryEncoder) packBytePair(packer func(byte) byte, part1, part2 byte) byte {
