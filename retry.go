@@ -472,6 +472,15 @@ func (cli *Client) clearDelayedMessageRequests() {
 }
 
 // sendRetryReceipt sends a retry receipt for an incoming message.
+func buildRetryReceiptAttrs(info *types.MessageInfo, node *waBinary.Node) waBinary.Attrs {
+	attrs := buildBaseReceipt(info.ID, node)
+	attrs["type"] = "retry"
+	if (info.Category == "peer" || info.Type == "peer_msg") && info.IsFromMe {
+		attrs["category"] = "peer"
+	}
+	return attrs
+}
+
 func (cli *Client) sendRetryReceipt(ctx context.Context, node *waBinary.Node, info *types.MessageInfo, forceIncludeIdentity bool) {
 	id, _ := node.Attrs["id"].(string)
 	children := node.GetChildren()
@@ -503,11 +512,7 @@ func (cli *Client) sendRetryReceipt(ctx context.Context, node *waBinary.Node, in
 
 	var registrationIDBytes [4]byte
 	binary.BigEndian.PutUint32(registrationIDBytes[:], cli.Store.RegistrationID)
-	attrs := buildBaseReceipt(info.ID, node)
-	attrs["type"] = "retry"
-	if info.Type == "peer_msg" && info.IsFromMe {
-		attrs["category"] = "peer"
-	}
+	attrs := buildRetryReceiptAttrs(info, node)
 	payload := waBinary.Node{
 		Tag:   "receipt",
 		Attrs: attrs,
