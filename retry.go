@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -69,11 +70,17 @@ func (cli *Client) addRecentMessage(ctx context.Context, to types.JID, id types.
 			if err != nil {
 				return fmt.Errorf("failed to add message to retry store: %w", err)
 			}
-			if time.Since(cli.lastRetryStoreClear) > 12*time.Hour {
+			cli.recentMessagesLock.Lock()
+			shouldClear := time.Since(cli.lastRetryStoreClear) > 12*time.Hour
+			cli.recentMessagesLock.Unlock()
+			if shouldClear {
 				err = cli.Store.EventBuffer.DeleteOldOutgoingEvents(ctx)
 				if err != nil {
 					return fmt.Errorf("failed to clear old messages from retry store: %w", err)
 				}
+				cli.recentMessagesLock.Lock()
+				cli.lastRetryStoreClear = time.Now()
+				cli.recentMessagesLock.Unlock()
 			}
 		}
 	}
@@ -123,15 +130,18 @@ func (cli *Client) getMessageForRetry(ctx context.Context, receipt *events.Recei
 	}
 	if cli.UseRetryMessageStore {
 		format, buf, err := cli.Store.EventBuffer.GetOutgoingEvent(ctx, receipt.Chat, altChat, messageID)
-		if err != nil {
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("failed to get message from retry store: %w", err)
+		} else if format != "" || len(buf) > 0 {
+			return parseRecentMessage(format, buf)
 		}
-		return parseRecentMessage(format, buf)
 	}
-	waMsg := cli.GetMessageForRetry(receipt.Sender, receipt.Chat, messageID)
-	if waMsg != nil {
-		cli.Log.Debugf("Found message in GetMessageForRetry to accept retry receipt for %s/%s from %s", receipt.Chat, messageID, receipt.Sender)
-		return &RecentMessage{wa: waMsg}, nil
+	if cli.GetMessageForRetry != nil {
+		waMsg := cli.GetMessageForRetry(receipt.Sender, receipt.Chat, messageID)
+		if waMsg != nil {
+			cli.Log.Debugf("Found message in GetMessageForRetry to accept retry receipt for %s/%s from %s", receipt.Chat, messageID, receipt.Sender)
+			return &RecentMessage{wa: waMsg}, nil
+		}
 	}
 	return nil, nil
 }
@@ -199,7 +209,11 @@ func (cli *Client) tryHandleRetryReceipt(ctx context.Context, receipt *events.Re
 	}
 	err := cli.handleRetryReceipt(ctx, receipt, node)
 	if err != nil {
-		cli.Log.Errorf("Failed to handle retry receipt for %s/%s from %s: %v", receipt.Chat, receipt.MessageIDs[0], receipt.Sender, err)
+		var messageID types.MessageID
+		if len(receipt.MessageIDs) > 0 {
+			messageID = receipt.MessageIDs[0]
+		}
+		cli.Log.Errorf("Failed to handle retry receipt for %s/%s from %s: %v", receipt.Chat, messageID, receipt.Sender, err)
 		cancelled = errors.Is(err, context.Canceled) || errors.Is(err, ErrNotConnected)
 	}
 }
@@ -240,7 +254,7 @@ func (cli *Client) handleRetryReceipt(ctx context.Context, receipt *events.Recei
 	internalCounter := cli.incomingRetryRequestCounter[retryKey]
 	cli.incomingRetryRequestCounterLock.Unlock()
 	if internalCounter >= 10 {
-		cli.Log.Warnf("Dropping retry request from %s for %s: internal retry counter is %d", messageID, receipt.Sender, internalCounter)
+		cli.Log.Warnf("Dropping retry request from %s for %s: internal retry counter is %d", receipt.Sender, messageID, internalCounter)
 		return nil
 	}
 
@@ -253,10 +267,12 @@ func (cli *Client) handleRetryReceipt(ctx context.Context, receipt *events.Recei
 		if err != nil {
 			cli.Log.Warnf("Failed to create sender key distribution message to include in retry of %s in %s to %s: %v", messageID, receipt.Chat, receipt.Sender, err)
 		} else if msg.wa != nil {
-			msg.wa.SenderKeyDistributionMessage = &waE2E.SenderKeyDistributionMessage{
+			cloned := proto.Clone(msg.wa).(*waE2E.Message)
+			cloned.SenderKeyDistributionMessage = &waE2E.SenderKeyDistributionMessage{
 				GroupID:                             new(receipt.Chat.String()),
 				AxolotlSenderKeyDistributionMessage: signalSKDMessage.Serialize(),
 			}
+			msg.wa = cloned
 		} else {
 			fbSKDM = &waMsgTransport.MessageTransport_Protocol_Ancillary_SenderKeyDistributionMessage{
 				GroupID:                             new(receipt.Chat.String()),
