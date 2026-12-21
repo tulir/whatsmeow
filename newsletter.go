@@ -76,9 +76,25 @@ func (cli *Client) NewsletterMarkViewed(ctx context.Context, jid types.JID, serv
 		cli.cancelResponse(reqID, resp)
 		return err
 	}
-	// TODO handle response?
-	<-resp
-	return nil
+	return cli.waitNewsletterMarkViewed(ctx, reqID, resp, defaultRequestTimeout)
+}
+
+func (cli *Client) waitNewsletterMarkViewed(ctx context.Context, reqID string, resp chan *waBinary.Node, timeout time.Duration) error {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case node, ok := <-resp:
+		if !ok || node == nil || isDisconnectNode(node) {
+			return &DisconnectedError{Action: "newsletter mark viewed", Node: node}
+		}
+		return nil
+	case <-ctx.Done():
+		cli.cancelResponse(reqID, resp)
+		return ctx.Err()
+	case <-timer.C:
+		cli.cancelResponse(reqID, resp)
+		return ErrIQTimedOut
+	}
 }
 
 // NewsletterSendReaction sends a reaction to a channel message.
