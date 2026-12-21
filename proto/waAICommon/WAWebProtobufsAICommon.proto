@@ -364,6 +364,16 @@ message BotCapabilityMetadata {
 		AI_RICH_RESPONSE_READ_ALOUD_ENABLED = 87;
 		AI_RICH_RESPONSE_ITEM_LISTS_ENABLED = 88;
 		RICH_RESPONSE_SIDE_BY_SIDE_BUFFER_BOTH = 89;
+		AI_MUSE_JARVIS_ENVELOPE_GZIP_ENABLED = 90;
+		AI_RICH_RESPONSE_INLINE_MEDIA_LIGHTBOX_ENABLED = 91;
+		HATCH_DEVICE_NODE_HOST = 92;
+		AI_MUSE_JARVIS_PAYLOAD_GZIP_ENABLED = 93;
+		AI_RICH_RESPONSE_A2UI_CARDS_ENABLED = 94;
+		AI_RICH_RESPONSE_READ_ALOUD_LENGTH_APPROXIMATION_ENABLED = 95;
+		AI_RICH_RESPONSE_READ_ALOUD_ACTION_TRAY_ENABLED = 96;
+		RICH_RESPONSE_SIDE_BY_SIDE_PARALLEL_STREAMING = 97;
+		AI_MUSE_WALLET_SETUP_UR_ENABLED = 98;
+		AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED = 99;
 	}
 
 	repeated BotCapabilityType capabilities = 1;
@@ -801,6 +811,14 @@ message BotInterjectionMetadata {
 	repeated string foldedPromptMessageIDs = 2;
 }
 
+message BotResponsePartMetadata {
+	optional bool morePartsExpected = 1;
+}
+
+message BotPromptTemplateMetadata {
+	optional string promptKey = 1;
+}
+
 message BotMetadata {
 	optional string personaID = 2;
 	optional BotPluginMetadata pluginMetadata = 3;
@@ -846,6 +864,8 @@ message BotMetadata {
 	optional BotHistoryShareMetadata botHistoryShareMetadata = 43;
 	optional bool responseStoppedByUser = 44;
 	optional BotInterjectionMetadata interjectionMetadata = 45;
+	optional BotResponsePartMetadata responsePartMetadata = 46;
+	optional BotPromptTemplateMetadata promptTemplateMetadata = 47;
 	optional bytes internalMetadata = 999;
 }
 
@@ -883,6 +903,7 @@ message BotMessageSharingInfo {
 
 message AIRichResponseUnifiedResponse {
 	optional bytes data = 1;
+	optional bytes gzipData = 2;
 }
 
 message AIRegenerateMetadata {

@@ -61,6 +61,7 @@ message HistorySync {
 	repeated StickerMetadata favoriteStickers = 22;
 	optional OmittedConversationMetadata omittedConversationMetadata = 25;
 	optional string omittedConversationMetadataSnapshotID = 26;
+	optional bytes spieKey = 27;
 }
 
 message Conversation {
@@ -147,6 +148,22 @@ message Conversation {
 	optional bool isWorkGroup = 67;
 	optional int32 nonE2EeType = 68;
 	optional WAWebProtobufsAea.NonE2EEAttestation.AccountType contactAccountEncryptionAttestationType = 69;
+	optional uint32 unreadReplyToMyMessageCount = 70;
+	optional ConversationDraft draft = 71;
+}
+
+message GroupRootKey {
+	enum KeySource {
+		UNKNOWN = 0;
+		TRUSTED = 1;
+		MEMBER = 2;
+	}
+
+	optional string keyID = 1;
+	optional bytes rootKey = 2;
+	optional bool isCurrent = 3;
+	optional int64 createdTimestampMS = 4;
+	optional KeySource keySource = 5;
 }
 
 message Account {
@@ -200,10 +217,10 @@ message IdentityVerificationState {
 	optional uint64 actionSeq = 2;
 }
 
-message GroupRootKey {
-	optional string keyID = 1;
-	optional bytes rootKey = 2;
-	optional bool isCurrent = 3;
+message ConversationDraft {
+	optional WAWebProtobufsE2E.Message content = 1;
+	optional int64 editTimestampMS = 2;
+	optional uint32 editorDeviceID = 3;
 }
 
 message PhoneNumberToLIDMapping {
@@ -280,6 +297,7 @@ message StickerMetadata {
 	optional bool isLottie = 12;
 	optional string imageHash = 13;
 	optional bool isAvatarSticker = 14;
+	optional WAWebProtobufSyncAction.StickerAudio audio = 15;
 }
 
 message PastParticipants {

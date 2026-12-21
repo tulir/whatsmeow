@@ -1,0 +1,961 @@
+syntax = "proto3";
+package WAWebProtobufsAITee;
+option go_package = "go.mau.fi/whatsmeow/proto/waAITee";
+
+import "waAICommon/WAWebProtobufsAICommon.proto";
+import "waE2E/WAWebProtobufsE2E.proto";
+
+enum TEEClientSurface {
+	TEE_CLIENT_UNKNOWN = 0;
+	TEE_CLIENT_WA = 1;
+	TEE_CLIENT_MSGR = 2;
+	TEE_CLIENT_IG = 3;
+	TEE_CLIENT_FB = 4;
+	TEE_CLIENT_SILVERSTONE = 5;
+}
+
+enum TEEAdmissionRefusalReason {
+	TEE_ADMISSION_REFUSAL_REASON_UNSPECIFIED = 0;
+	TEE_ADMISSION_REFUSAL_REASON_ROOT_NOT_PROVISIONED = 1;
+}
+
+enum TEESendOutcome {
+	TEE_SEND_OUTCOME_UNKNOWN = 0;
+	TEE_SEND_OUTCOME_ACCEPTED = 1;
+	TEE_SEND_OUTCOME_REFUSED_RETRYABLE = 2;
+	TEE_SEND_OUTCOME_REFUSED_PERMANENT = 3;
+}
+
+enum TEESendReason {
+	TEE_SEND_REASON_UNSPECIFIED = 0;
+	TEE_SEND_REASON_ACCEPTED = 1;
+	TEE_SEND_REASON_TEE_GS_BUSY = 2;
+	TEE_SEND_REASON_CALLER_REFUSED = 3;
+	TEE_SEND_REASON_INVALID_REQUEST = 4;
+	TEE_SEND_REASON_RECIPIENT_REFUSED = 5;
+	TEE_SEND_REASON_WASS_UNAVAILABLE = 6;
+	TEE_SEND_REASON_OUTCOME_UNKNOWN = 7;
+}
+
+enum TEEResponseStatus {
+	SUCCESS = 0;
+	FAILED_LOW_CONFIDENCE = 1;
+	FAILED_TOO_MANY_TOKENS = 2;
+	IN_PROGRESS = 3;
+	FAILED_VIOLATION = 4;
+	FAILED_UNKNOWN = 5;
+	SUCCESS_NO_RESPONSE = 6;
+	SUCCESS_RATE_LIMITED = 7;
+	FAILURE_NO_RESPONSE = 8;
+	FAILED_CANNED_RESPONSE = 9;
+	IN_PROGRESS_REASONING = 10;
+	FAILURE_INCOMPLETE_RESPONSE = 11;
+}
+
+enum ChatRole {
+	USER = 0;
+	ASSISTANT = 1;
+}
+
+enum AIAgentsChatDestination {
+	OPEN = 0;
+	TEE = 1;
+}
+
+enum SuggestedPromptAction {
+	SUGGESTED_PROMPT_ACTION_UNSPECIFIED = 0;
+	SUGGESTED_PROMPT_ACTION_SUMMARY = 1;
+	SUGGESTED_PROMPT_ACTION_WRITE = 2;
+	SUGGESTED_PROMPT_ACTION_SEARCH = 3;
+}
+
+enum ConversationType {
+	CONVERSATION_TYPE_UNKNOWN = 0;
+	CONVERSATION_TYPE_INDIVIDUAL = 1;
+	CONVERSATION_TYPE_GROUP = 2;
+	CONVERSATION_TYPE_OTHER = 3;
+}
+
+enum ViolationStatus {
+	VIOLATION_STATUS_UNKNOWN = 0;
+	NO_VIOLATION = 1;
+	VIOLATION = 2;
+	VIOLATION_CYS = 3;
+}
+
+enum AgeStatus {
+	AGE_UNKNOWN = 0;
+	AGE_OVER_18 = 1;
+	AGE_UNDER_18 = 2;
+}
+
+message UserDataAccessProvisioningResponse {
+	enum Status {
+		STATUS_UNKNOWN = 0;
+		STORED = 1;
+		INVALID = 2;
+		AUTH_REQUIRED = 3;
+		RETRY = 4;
+	}
+
+	Status status = 1;
+	AgentStateRootProvisioningResponse agentStateRootEnrollment = 2;
+}
+
+message AgentStateRootProvisioningResponse {
+	enum Status {
+		STATUS_UNSPECIFIED = 0;
+		STATUS_STORED = 2;
+		STATUS_INVALID_REQUEST = 3;
+		STATUS_AUTH_REQUIRED = 4;
+		STATUS_INVALID_PROOF = 6;
+		STATUS_NO_CLUSTER = 8;
+		STATUS_CONFLICT = 9;
+		STATUS_RETRY = 10;
+	}
+
+	Status status = 1;
+}
+
+message MetadataSnapshotResponse {
+	enum Status {
+		STATUS_UNKNOWN = 0;
+		STORED = 1;
+		INVALID = 2;
+		RETRY = 3;
+	}
+
+	Status status = 1;
+}
+
+message TEEMessage {
+	enum TEEMessageType {
+		DEFAULT = 0;
+		TEXT = 1;
+		IMAGE = 2;
+		VIDEO = 3;
+		AUDIO = 4;
+		CONTACT = 5;
+		LOCATION = 6;
+		LINK = 7;
+		DOCUMENT = 8;
+		GIF = 9;
+		STICKER = 10;
+		PAYMENT_REQUEST = 11;
+		POLL = 12;
+		EVENT = 13;
+		MEDIA_ALBUM = 14;
+		PRODUCT = 15;
+		PTT = 16;
+		REQUEST_WELCOME_MESSAGE = 17;
+		REACTION = 18;
+		KG_BUILD = 19;
+	}
+
+	TEEMessageType type = 1;
+	string text = 2;
+	string senderName = 3;
+	int64 timestampSeconds = 4;
+	int32 timezoneOffsetHour = 5;
+	repeated double distances = 6;
+	string messageID = 7;
+	repeated string expandedFromMessageIDs = 8;
+	ChatRole role = 9;
+	repeated TEEMessageAddon messageAddOns = 10;
+	string senderJID = 11;
+	string quotedMessageID = 12;
+	bool isUnreadMessage = 13;
+	repeated TEEEncryptedMediaInfo mediaInfo = 14;
+	repeated TEEMediaInfo teeMediaInfo = 15;
+	repeated TEEToolCallInfo toolCallInfo = 16;
+	bytes e2EMessage = 17;
+	int32 retrievalRank = 19;
+	uint32 senderDeviceID = 22;
+}
+
+message CreateATaskAction {
+	enum Repeat {
+		NEVER = 0;
+		DAILY = 1;
+		WEEKLY = 2;
+	}
+
+	string title = 1;
+	string datetime = 2;
+	Repeat repeat = 3;
+}
+
+message PSIConversation {
+	enum PSIConversationType {
+		UNKNOWN = 0;
+		INDIVIDUAL = 1;
+		GROUP = 2;
+		OTHER = 3;
+	}
+
+	repeated TEEMessage messages = 1;
+	string conversationName = 2;
+	PSIConversationType conversationType = 3;
+}
+
+message PSIToolQueryPlan {
+	enum PSIToolQueryPlanLastNScope {
+		EVERY_CONVERSATION = 0;
+		CONVERSATIONS_WITH_HITS = 1;
+	}
+
+	enum PSIToolQueryPlanSearchStrategy {
+		SEMANTIC_ONLY = 0;
+		HYBRID = 1;
+	}
+
+	enum PSIToolQueryPlanScope {
+		INDIVIDUAL_CHATS_ONLY = 0;
+		INDIVIDUAL_AND_GROUP_CHATS = 1;
+	}
+
+	repeated string conversations = 1;
+	string timeStart = 2;
+	string timeEnd = 3;
+	repeated string queries = 4;
+	int32 maxRelevant = 5;
+	int32 minRelevantPerQuery = 6;
+	int32 maxRelevantPerQuery = 7;
+	double distanceThreshold = 8;
+	int32 windowAbove = 9;
+	int32 windowBelow = 10;
+	int32 includeLastNMessages = 11;
+	int32 maxTotal = 12;
+	PSIToolQueryPlanScope queryScope = 13;
+	bool unreadOnly = 14;
+	PSIToolQueryPlanSearchStrategy searchStrategy = 15;
+	int32 rrfK = 16;
+	int32 rrfListDepth = 17;
+	PSIToolQueryPlanLastNScope includeLastNScope = 18;
+	double recencyTimeRankWeight = 22;
+	int32 recencyTimeRankPool = 23;
+}
+
+message TEEClientToolResponse {
+	enum PlanStatus {
+		UNSPECIFIED = 0;
+		OK = 1;
+		NOT_FOUND = 2;
+		FAILED = 3;
+		EXCLUDED = 4;
+	}
+
+	string toolCallID = 1;
+	string toolName = 2;
+	string responseJSON = 3;
+	string error = 4;
+	string errorMessage = 5;
+	repeated PlanStatus planStatuses = 6;
+}
+
+message WAMessageAdditionalInfo {
+	enum MediaDigestSource {
+		MEDIA_DIGEST_SOURCE_UNSPECIFIED = 0;
+		SERVER = 1;
+		CLIENT_TRANSCRIPT = 2;
+	}
+
+	string messageID = 1;
+	string senderJID = 2;
+	uint32 senderDeviceID = 3;
+	int64 timestampSeconds = 4;
+	bool isUnreadMessage = 5;
+	repeated double distances = 6;
+	repeated string expandedFromMessageIDs = 7;
+	repeated TEEToolCallInfo toolCallInfo = 8;
+	bytes mediaDigest = 9;
+	ChatRole role = 10;
+	int32 retrievalRank = 11;
+	MediaDigestSource mediaDigestSource = 12;
+}
+
+message GroupParticipationResponse {
+	enum NotTriggeredReason {
+		NOT_TRIGGERED_REASON_UNKNOWN = 0;
+		NOT_MENTIONED = 1;
+		LISTENING_MODE_TIMEOUT = 2;
+		NO_VALUE = 3;
+		NOT_ENOUGH_CONTEXT = 4;
+		NOT_AUTHORIZED = 5;
+	}
+
+	enum TriggeredReason {
+		TRIGGERED_REASON_UNKNOWN = 0;
+		EXPLICIT_MENTION = 1;
+		IMPLICIT_MENTION = 2;
+		LISTENING_MODE = 3;
+		WELCOME_MESSAGE = 4;
+		DIRECT_MESSAGE = 5;
+	}
+
+	oneof value {
+		TriggeredReason triggeredReason = 1;
+		NotTriggeredReason notTriggeredReason = 2;
+	}
+}
+
+message AletheiaResponse {
+	message ValidationResult {
+		enum ResultCode {
+			RESULT_CODE_UNSPECIFIED = 0;
+			SUCCEEDED = 1;
+			ROOT_HASH = 2;
+			LOOKUP_PROOF = 3;
+			CLIENT_IDENTITY = 4;
+			KEY_MISMATCH = 5;
+			SOTERIA_LOOKUP = 6;
+			INVALID_REQUEST = 7;
+			AUDITOR_SIGNATURE_MISSING = 8;
+			AUDITOR_SIGNATURE_INVALID = 9;
+		}
+
+		string requestID = 1;
+		bool success = 2;
+		string failureReason = 3;
+		uint64 timestamp = 4;
+		ResultCode resultCode = 5;
+	}
+
+	repeated ValidationResult results = 1;
+}
+
+message TEERequestMetadata {
+	string identifier = 1;
+	string locale = 2;
+	bytes serializedClientPolicy = 3;
+	bool enableTransparencyReporting = 4;
+	int32 timezoneOffsetHour = 5;
+	int32 timestampSeconds = 6;
+	string phoneNumberCountryCode = 7;
+	TEEClientSurface clientSurface = 8;
+	int32 requestFormatVersion = 9;
+	ViolationState violationState = 10;
+	AgeStatus ageStatus = 11;
+	string userAccountCountryCode = 12;
+	TEERequestKVStorageKeys kvStorageKeys = 13;
+	string timezoneName = 19;
+}
+
+message TEERequestKVStorageKeys {
+	bytes miStoreEncKey = 1;
+}
+
+message TEELabyrinthReadBundle {
+	bytes graphqlAccessToken = 1;
+	repeated TEELabyrinthThreadKeys threadKeys = 2;
+	uint64 backupDeviceID = 3;
+	repeated EpochRoot epochs = 4;
+	bytes orfClientKey = 5;
+	uint64 waCanonicalUserFbid = 6;
+}
+
+message TEELabyrinthContext {
+	TEELabyrinthReadBundle labyrinthReadBundle = 1;
+	repeated string labyrinthDeletedMessageIDs = 2;
+}
+
+message TEELabyrinthThreadKeys {
+	string chatJID = 1;
+	bytes orfThreadID = 2;
+	map<uint64, bytes> messageKeys = 3;
+	string threadKey = 4;
+}
+
+message TEEModelConfig {
+	int64 promptID = 1;
+	int64 modelID = 2;
+}
+
+message TEEPrefixCacheContext {
+	bytes cacheSalt = 1;
+	bytes routingKey = 2;
+}
+
+message EpochRoot {
+	string epochID = 1;
+	bytes rootKey = 2;
+}
+
+message UserDataAccessProvisioningRequest {
+	string userJID = 1;
+	TEELabyrinthReadBundle labyrinthReadBundle = 2;
+	bytes userRootKey = 3;
+	IdentityToken identityToken = 4;
+	AgentStateRootProvisioningRequest agentStateRootEnrollment = 5;
+}
+
+message AgentStateRootProvisioningRequest {
+	bytes agentStateRootKey = 1;
+	IdentityToken identityToken = 2;
+}
+
+message MetadataSnapshotRequest {
+	bytes historySync = 1;
+	string userJID = 2;
+}
+
+message TEERequest {
+	oneof request {
+		SummaryRequest summaryRequest = 2;
+		AIAgentsChatRequest chatRequest = 3;
+		WriteWithAIRequest wwaiRequest = 4;
+		TestRequest testRequest = 5;
+		VoiceSessionRequest voiceSessionRequest = 6;
+		ActionSuggestionsRequest actionSuggestionsRequest = 7;
+		CheckIntegrityRequest checkIntegrityRequest = 8;
+		TeeLabRequest teeLabRequest = 9;
+		TeeChatRequest teeChatRequest = 10;
+		AISuggestedPromptsRequest suggestedPromptsRequest = 11;
+		GroupParticipationRequest groupParticipationRequest = 12;
+		GroupParticipationInferenceRequest groupParticipationInferenceRequest = 13;
+		AletheiaRequest aletheiaRequest = 14;
+		ChatParticipationRequest chatParticipationRequest = 15;
+		SummaryRequest attributionSummaryRequest = 16;
+		GaiaRequest gaiaRequest = 17;
+		UserDataAccessProvisioningRequest userDataAccessProvisioningRequest = 19;
+		MetadataSnapshotRequest metadataSnapshotRequest = 20;
+	}
+
+	TEERequestMetadata commonMetadata = 1;
+}
+
+message TEEToolCallInfo {
+	string name = 1;
+	map<string, string> extraFields = 2;
+}
+
+message TEETelemetry {
+	repeated TEEToolCallInfo toolCalls = 1;
+	map<string, string> extraFields = 2;
+}
+
+message TEEResponseMetadata {
+	string identifier = 1;
+	repeated bytes attestationBundles = 2;
+	TEEModelConfig teeModelConfig = 3;
+	TEEResponseStatus status = 4;
+	repeated DynamicArtifactDigest dynamicArtifactDigests = 5;
+	ViolationSignal violationSignal = 6;
+	TEETelemetry telemetry = 7;
+	bool isLastChunk = 8;
+	TEEAdmissionRefusalReason admissionRefusalReason = 9;
+	AgentStateRootProvisioningResponse.Status agentStateRootStatus = 10;
+}
+
+message TEEServerInitiatedSendRequest {
+	string senderJID = 1;
+	string chatJID = 2;
+	string threadKey = 3;
+	uint32 senderDeviceID = 4;
+	repeated TEEResponse responses = 5;
+}
+
+message TEEServerInitiatedSendResponse {
+	repeated TEEServerInitiatedOutcome outcomes = 1;
+}
+
+message TEEServerInitiatedOutcome {
+	string messageID = 1;
+	TEESendOutcome outcome = 2;
+	TEESendReason reason = 3;
+}
+
+message DynamicArtifactDigest {
+	string rawDigest = 1;
+	string namespace = 2;
+}
+
+message TEEResponse {
+	oneof response {
+		SummaryResponse summaryResponse = 2;
+		AIAgentsChatResponse chatResponse = 3;
+		WriteWithAIResponse wwaiResponse = 4;
+		TestResponse testResponse = 5;
+		VoiceSessionResponse voiceSessionResponse = 6;
+		ActionSuggestionsResponse actionSuggestionsResponse = 7;
+		CheckIntegrityResponse checkIntegrityResponse = 8;
+		TeeLabResponse teeLabResponse = 9;
+		TeeChatResponse teeChatResponse = 10;
+		AISuggestedPromptsResponse suggestedPromptsResponse = 11;
+		GroupParticipationResponse groupParticipationResponse = 12;
+		GroupParticipationInferenceResponse groupParticipationInferenceResponse = 13;
+		AletheiaResponse aletheiaResponse = 14;
+		UserDataAccessProvisioningResponse userDataAccessProvisioningResponse = 17;
+		MetadataSnapshotResponse metadataSnapshotResponse = 18;
+	}
+
+	TEEResponseMetadata commonMetadata = 1;
+	MediaDigestsResponse mediaDigestsResponse = 15;
+}
+
+message TEEEncryptedMediaInfo {
+	TEEMessage.TEEMessageType type = 1;
+	string mimetype = 2;
+	bytes fileSHA256 = 3;
+	uint64 fileLength = 4;
+	bytes fileEncSHA256 = 5;
+	string directPath = 6;
+	bytes mediaKey = 7;
+	int64 mediaKeyTimestamp = 8;
+	bytes mediaDigest = 9;
+	string fileName = 10;
+}
+
+message MediaDigestsResponse {
+	repeated TEEMessage messages = 1;
+}
+
+message TEEMediaInfo {
+	string mimetype = 1;
+	bytes data = 2;
+	bytes mediaDigest = 3;
+	bytes fileSHA256 = 4;
+	string directPath = 5;
+	string fileName = 6;
+}
+
+message TEEMessageAddon {
+	oneof addon {
+		TeeChatReaction reaction = 4;
+	}
+
+	string targetMessageID = 1;
+	int64 timestampMS = 2;
+	string senderName = 3;
+}
+
+message SummaryRequest {
+	repeated TEEMessage messages = 1;
+	bool addAttribution = 2;
+	map<string, ConfigOverrideValue> configOverrides = 3;
+	repeated ConversationContext conversations = 4;
+}
+
+message CheckIntegrityRequest {
+	repeated TEEMessage messages = 1;
+}
+
+message ActionSuggestionsRequest {
+	repeated TEEMessage messages = 1;
+	repeated ClientAction actionsShown = 2;
+	string viewerName = 3;
+	string currentTime = 4;
+}
+
+message ActionSuggestionsResponse {
+	TEEResponseStatus status = 1;
+	repeated ClientAction actions = 2;
+}
+
+message ClientAction {
+	oneof action {
+		AskMetaAIAction askMetaAiAction = 1;
+		CreateATaskAction createATaskAction = 2;
+		CreateAPollAction createAPollAction = 3;
+	}
+}
+
+message AskMetaAIAction {
+	string prompt = 1;
+	string title = 2;
+}
+
+message CreateAPollAction {
+	string title = 1;
+	repeated string options = 2;
+}
+
+message SummaryResponse {
+	string text = 1;
+	TEEResponseStatus status = 2;
+	WAWebProtobufsAICommon.AIRichResponseUnifiedResponse unifiedResponse = 3;
+}
+
+message CheckIntegrityResponse {
+	string text = 1;
+	TEEResponseStatus status = 2;
+}
+
+message AIConfigOverrides {
+	string useCase = 1;
+	bool callQp = 2;
+	bool enableWebSearch = 3;
+}
+
+message AIAgentsChatRequest {
+	string message = 1;
+	PSIConversationContext conversationContext = 2;
+	PSIToolQueryData toolResponse = 3;
+	bytes psiChatRequestMetadata = 4;
+	AIAgentsChatDestination previousTurnDestination = 5;
+	bool enableSuggestedPrompts = 6;
+	AIConfigOverrides configOverrides = 7;
+}
+
+message ChatMessage {
+	ChatRole role = 1;
+	string content = 2;
+}
+
+message PSIToolQueryData {
+	repeated PSIConversation conversations = 1;
+}
+
+message PSIConversationContext {
+	repeated ChatMessage messages = 1;
+}
+
+message PSIToolRequest {
+	repeated PSIToolQueryPlan queryPlan = 1;
+}
+
+message PSIMetadata {
+	PSIToolRequest toolRequest = 1;
+	AIAgentsChatDestination nextTurnDestination = 2;
+	bool skipReplayPrompt = 3;
+	repeated SuggestedPrompt suggestedPrompts = 4;
+}
+
+message SuggestedPrompt {
+	string prompt = 1;
+	SuggestedPromptAction category = 2;
+}
+
+message AIAgentsChatResponse {
+	string response = 1;
+	PSIMetadata psiMetadata = 2;
+	TEEResponseStatus status = 3;
+	bytes psiChatResponseMetadata = 4;
+	WAWebProtobufsAICommon.AIRichResponseUnifiedResponse unifiedResponse = 5;
+}
+
+message WriteWithAIRequest {
+	string text = 1;
+	string tone = 2;
+	int32 numSuggestions = 3;
+	TEEMessage quotedMessage = 4;
+	ConversationContext conversationContext = 5;
+	map<string, ConfigOverrideValue> configOverrides = 6;
+}
+
+message WriteWithAIResponse {
+	repeated string suggestions = 1;
+	TEEResponseStatus status = 2;
+}
+
+message TestResponse {
+	string response = 1;
+	TEEResponseStatus status = 2;
+}
+
+message TestRequest {
+	string message = 1;
+	int32 maxTokens = 2;
+	map<string, ConfigOverrideValue> configOverrides = 3;
+}
+
+message VoiceSessionRequest {
+	bytes requestBytes = 1;
+}
+
+message VoiceSessionResponse {
+	bytes responseBytes = 1;
+}
+
+message TeeLabRequest {
+	oneof request {
+		GenericRequest genericRequest = 1;
+		AggregationRequest aggregationRequest = 2;
+	}
+}
+
+message AggregationRequest {
+	AggregationData aggregationData = 1;
+}
+
+message AggregationData {
+	bytes key = 1;
+	int32 value = 2;
+}
+
+message GenericRequest {
+	bytes requestData = 1;
+}
+
+message TeeLabResponse {
+	oneof response {
+		GenericResponse genericResponse = 1;
+	}
+}
+
+message GenericResponse {
+	string responseData = 1;
+}
+
+message TeeChatRequest {
+	TEEMessage message = 1;
+	ConversationContext conversationHistory = 2;
+	TeeChatContext additionalContext = 3;
+	map<string, ConfigOverrideValue> configOverrides = 4;
+	AIPersonaMetadata aiPersonaMetadata = 5;
+	repeated TEEClientToolSpec clientToolSpecs = 6;
+	repeated TEEClientSkill clientSkills = 7;
+	repeated TEEClientToolResponse clientToolResponses = 8;
+	PersonalizationInfo personalizationInfo = 9;
+	TEEPrefixCacheContext prefixCacheContext = 18;
+	bytes agentStateRootKey = 20;
+}
+
+message PersonalizationInfo {
+	bytes identityToken = 1;
+	bool useTomm = 2;
+}
+
+message ConversationContext {
+	ConversationType type = 1;
+	string conversationName = 2;
+	repeated TEEMessage messages = 3;
+	bool isAgentConversation = 4;
+	string chatJID = 5;
+	TEEChatInfo chatInfo = 6;
+}
+
+message TEEChatParticipantInfo {
+	string name = 1;
+	string userID = 2;
+	bool isAdmin = 3;
+}
+
+message TEEChatInfo {
+	string description = 1;
+	repeated TEEChatParticipantInfo participants = 2;
+	uint32 participantCount = 3;
+}
+
+message TeeChatContext {
+	repeated ConversationContext conversationContext = 1;
+	string anchorMessageID = 2;
+}
+
+message ConfigOverrideValue {
+	oneof value {
+		int64 longConfigValue = 1;
+		bool boolConfigValue = 2;
+		string stringConfigValue = 3;
+		bytes bytesConfigValue = 4;
+	}
+}
+
+message TeeChatReaction {
+	string reaction = 1;
+	string targetMessageID = 2;
+}
+
+message TeeChatResponse {
+	string response = 1;
+	WAWebProtobufsAICommon.AIRichResponseUnifiedResponse unifiedResponse = 2;
+	map<string, ConfigOverrideValue> configOverrides = 3;
+	TeeClientToolRequest clientToolRequest = 4;
+	repeated TeeClientToolRequest clientToolRequests = 10;
+	string messageID = 5;
+	TeeChatReaction reaction = 6;
+	repeated TEEMessageAddon messageAddOns = 7;
+	repeated TEEToolCallInfo toolCalls = 8;
+	repeated TEEClientSkill skillUpdates = 9;
+}
+
+message TeeClientToolRequest {
+	PSIToolRequest psiRequest = 1;
+	string toolName = 2;
+	string toolCallID = 3;
+	string argumentsJSON = 4;
+}
+
+message TEEClientToolSpec {
+	string name = 1;
+	string description = 2;
+	string argsSchemaJSON = 3;
+}
+
+message TEEClientSkill {
+	string name = 1;
+	string content = 2;
+	string version = 3;
+}
+
+message AISuggestedPromptsRequest {
+	repeated ConversationContext conversations = 1;
+	map<string, ConfigOverrideValue> configOverrides = 2;
+	string quotedMessageID = 3;
+	ConversationContext conversationHistory = 4;
+	TeeChatContext additionalContext = 5;
+	string senderName = 6;
+}
+
+message AISuggestedPromptsResponse {
+	repeated SuggestedPrompt suggestedPrompts = 1;
+	WAWebProtobufsAICommon.AIRichResponseUnifiedResponse additionalResponse = 2;
+	map<string, ConfigOverrideValue> configOverrides = 3;
+}
+
+message ViolationState {
+	repeated ViolationRecord violations = 1;
+}
+
+message ViolationRecord {
+	int64 violationTSMS = 1;
+	ViolationStatus status = 2;
+}
+
+message ViolationSignal {
+	ViolationStatus status = 1;
+}
+
+message ChatParticipationRequest {
+	TeeChatRequest teeChatRequest = 1;
+	AIPersonaMetadata aiPersonaMetadata = 2;
+	string chatJID = 3;
+	string senderJID = 4;
+	bytes messageSecret = 5;
+	bytes deviceIdentityToken = 6;
+	uint32 senderDeviceID = 7;
+	uint32 expiration = 8;
+	WAWebProtobufsE2E.DisappearingMode disappearingMode = 9;
+	string threadKey = 10;
+	WAWebProtobufsAICommon.AIThreadInfo aiThreadInfo = 11;
+	uint32 afterReadDuration = 12;
+	string responseStanzaIDOverride = 13;
+	bytes teeClientRoutingSecret = 14;
+	string meLocalizedString = 15;
+	TEELabyrinthContext labyrinthContext = 16;
+}
+
+message GaiaRequest {
+	ChatParticipationRequest chatParticipationRequest = 1;
+	GaiaRequestV1 gaiaRequestV1 = 2;
+}
+
+message GaiaRequestV1 {
+	string chatJID = 1;
+	repeated WAMessage messages = 2;
+	WAConversation conversation = 3;
+	repeated WAConversation additionalConversations = 4;
+	bytes deviceIdentityToken = 5;
+	map<string, ConfigOverrideValue> configOverrides = 6;
+	AIPersonaMetadata aiPersonaMetadata = 7;
+	repeated TEEClientToolSpec clientToolSpecs = 8;
+	repeated TEEClientSkill clientSkills = 9;
+	repeated TEEClientToolResponse clientToolResponses = 10;
+	PersonalizationInfo personalizationInfo = 11;
+	TEELabyrinthContext labyrinthContext = 12;
+	string responseStanzaIDOverride = 13;
+	bytes teeClientRoutingSecret = 14;
+	string meLocalizedString = 15;
+	string anchorMessageID = 16;
+	bytes messageSecret = 17;
+}
+
+message WAMessage {
+	bytes webMessageInfo = 1;
+	WAMessageAdditionalInfo additionalInfo = 2;
+}
+
+message WAConversation {
+	ConversationType type = 1;
+	string conversationName = 2;
+	bool isAgentConversation = 3;
+	string chatJID = 4;
+	TEEChatInfo chatInfo = 5;
+	repeated WAMessage messages = 6;
+}
+
+message GroupParticipationRequest {
+	GroupParticipationInferenceRequest inferenceRequest = 1;
+	string groupJID = 2;
+	string senderJID = 3;
+	bytes messageSecret = 4;
+	bytes deviceIdentityToken = 5;
+	uint32 senderDeviceID = 6;
+	uint32 expiration = 25;
+	WAWebProtobufsE2E.DisappearingMode disappearingMode = 32;
+}
+
+message AIPersonaMetadata {
+	string botFbid = 1;
+	string personaID = 2;
+	string displayName = 3;
+	string descriptionText = 4;
+}
+
+message GroupParticipationInferenceRequest {
+	TEEMessage message = 1;
+	ConversationContext conversationHistory = 2;
+	map<string, ConfigOverrideValue> configOverrides = 3;
+	AIPersonaMetadata aiPersonaMetadata = 4;
+	TeeChatRequest teeChatRequest = 5;
+}
+
+message GroupParticipationReactionResponse {
+	string reaction = 1;
+	string targetMessageID = 2;
+}
+
+message GroupParticipationInferenceResponse {
+	string response = 1;
+	WAWebProtobufsAICommon.AIRichResponseUnifiedResponse unifiedResponse = 2;
+	GroupParticipationResponse groupParticipationResponse = 3;
+	repeated GroupParticipationReactionResponse reaction = 4;
+	TeeChatResponse teeChatResponse = 5;
+}
+
+message AletheiaRequest {
+	repeated AletheiaUserRequest userRequests = 1;
+	bool mockSoteriaLookup = 2;
+	int32 loadTestQps = 3;
+	int32 loadTestRunningPeriodInSec = 4;
+}
+
+message AletheiaUserRequest {
+	string requestID = 1;
+	string userID = 2;
+	bytes cikPub = 3;
+}
+
+message TEERoutingRT2DispatchPayload {
+	string teeIkID = 1;
+	bytes pkmsg = 2;
+	string messageID = 3;
+	string senderJID = 4;
+	uint32 senderDeviceID = 5;
+	string chatJID = 6;
+	string botFbid = 7;
+	int32 encCount = 8;
+	string threadKey = 9;
+}
+
+message IdentityToken {
+	string senderJID = 1;
+	bytes deviceIdentityToken = 2;
+	uint32 senderDeviceID = 3;
+}
+
+message TEEFetchPrekeyBundleRequest {
+	IdentityToken identityToken = 1;
+	string identifier = 2;
+}
+
+message TEEFetchPrekeyBundleResponse {
+	bytes identityKey = 1;
+	bytes signedPrekeyPublic = 2;
+	bytes signedPrekeySignature = 3;
+	uint32 signedPrekeyID = 4;
+	uint32 registrationID = 5;
+	uint32 deviceID = 6;
+	string identifier = 7;
+	TEEResponseStatus status = 8;
+}
