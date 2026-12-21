@@ -491,8 +491,8 @@ func (int *DangerousInternalClient) HandleNewsletterNotification(ctx context.Con
 	int.c.handleNewsletterNotification(ctx, node)
 }
 
-func (int *DangerousInternalClient) HandleMexNotification(ctx context.Context, node *waBinary.Node) {
-	int.c.handleMexNotification(ctx, node)
+func (int *DangerousInternalClient) HandleMexNotification(ctx context.Context, node *waBinary.Node) (cancelled bool) {
+	return int.c.handleMexNotification(ctx, node)
 }
 
 func (int *DangerousInternalClient) HandleStatusNotification(ctx context.Context, node *waBinary.Node) {

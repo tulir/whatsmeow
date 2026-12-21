@@ -13,6 +13,7 @@ import (
 	"slices"
 	"time"
 
+	"go.mau.fi/util/jsontime"
 	"google.golang.org/protobuf/proto"
 
 	"go.mau.fi/whatsmeow/appstate"
@@ -438,9 +439,11 @@ type newsletterEvent struct {
 	// _on_metadata_update
 	// _on_state_change -> id, is_requestor, state
 	NotifyAccountReachoutTimelock *events.NotifyAccountReachoutTimelock `json:"xwa2_notify_account_reachout_timelock"`
+	ScheduledMessagePost          *events.ScheduledMessagePost          `json:"xwa2_notify_scheduled_message_post"`
+	ScheduledMessageReveal        *events.ScheduledMessageReveal        `json:"xwa2_notify_scheduled_message_reveal"`
 }
 
-func (cli *Client) handleMexNotification(ctx context.Context, node *waBinary.Node) {
+func (cli *Client) handleMexNotification(ctx context.Context, node *waBinary.Node) (cancelled bool) {
 	for _, child := range node.GetChildren() {
 		if child.Tag != "update" {
 			continue
@@ -474,8 +477,26 @@ func (cli *Client) handleMexNotification(ctx context.Context, node *waBinary.Nod
 		} else if wrapper.Data.NotifyAccountReachoutTimelock != nil {
 			wrapper.Data.NotifyAccountReachoutTimelock.Mex = mnd
 			cli.dispatchEvent(wrapper.Data.NotifyAccountReachoutTimelock)
+		} else if post := wrapper.Data.ScheduledMessagePost; post != nil {
+			if post.RevealKeyID == "" || post.Status == "" {
+				cli.Log.Warnf("Scheduled message post notification missing rkid or status")
+				continue
+			}
+			post.Mex = mnd
+			cancelled = cli.dispatchEvent(post) || cancelled
+		} else if reveal := wrapper.Data.ScheduledMessageReveal; reveal != nil {
+			if reveal.RevealKeyID == "" || len(reveal.RevealKey) != 32 {
+				cli.Log.Warnf("Scheduled message reveal notification missing rkid or invalid reveal key length %d", len(reveal.RevealKey))
+				continue
+			}
+			if reveal.ScheduledTimestamp.Unix() <= 0 {
+				reveal.ScheduledTimestamp = jsontime.Unix{}
+			}
+			reveal.Mex = mnd
+			cancelled = cli.dispatchEvent(reveal) || cancelled
 		}
 	}
+	return
 }
 
 func (cli *Client) handleStatusNotification(ctx context.Context, node *waBinary.Node) {
@@ -548,7 +569,7 @@ func (cli *Client) handleNotification(ctx context.Context, node *waBinary.Node) 
 	case "newsletter":
 		cli.handleNewsletterNotification(ctx, node)
 	case "mex":
-		cli.handleMexNotification(ctx, node)
+		cancelled = cli.handleMexNotification(ctx, node)
 	case "status":
 		cli.handleStatusNotification(ctx, node)
 	case "passkey_prologue_request":
