@@ -1077,9 +1077,11 @@ func (cli *Client) preparePeerMessageNode(
 	}
 	encryptionIdentity := to
 	if to.Server == types.DefaultUserServer {
-		encryptionIdentity, err = cli.Store.LIDs.GetLIDForPN(ctx, to)
+		lid, err := cli.Store.LIDs.GetLIDForPN(ctx, to)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get LID for PN %s: %w", to, err)
+		} else if !lid.IsEmpty() {
+			encryptionIdentity = lid
 		}
 	}
 	start = time.Now()
