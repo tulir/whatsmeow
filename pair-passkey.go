@@ -77,6 +77,12 @@ func (cli *Client) handlePasskeyNotification(ctx context.Context, node *waBinary
 // SendPasskeyResponse sends a WebAuthn response from the authenticator to the server.
 // This should be called after receiving an [*events.PairPasskeyRequest] and asking the authenticator for a response.
 func (cli *Client) SendPasskeyResponse(ctx context.Context, passkeyResp *types.WebAuthnResponse) error {
+	if cli == nil {
+		return ErrClientIsNil
+	}
+	if passkeyResp == nil {
+		return fmt.Errorf("passkey response is nil")
+	}
 	marshaledResp, err := json.Marshal(passkeyResp)
 	if err != nil {
 		return fmt.Errorf("failed to marshal WebAuthnResponse: %w", err)
@@ -98,7 +104,7 @@ func (cli *Client) SendPasskeyResponse(ctx context.Context, passkeyResp *types.W
 	if err != nil {
 		return fmt.Errorf("failed to marshal CompanionEphemeralIdentity: %w", err)
 	}
-	commitment := sha256.Sum256(append(ident, companionNonce...))
+	commitment := sha256.Sum256(concatBytes(ident, companionNonce))
 	prologuePayload, err := proto.Marshal(&waCompanionReg.ProloguePayload{
 		CompanionEphemeralIdentity: ident,
 		Commitment: &waCompanionReg.CompanionCommitment{
@@ -189,10 +195,18 @@ func (cli *Client) handlePasskeyContinuationNotification(ctx context.Context, no
 		return fmt.Errorf("failed to send companion nonce: %w", err)
 	}
 
+	return cli.finishPasskeyContinuation(cache, sharedSecret, primaryEphemeralIdentity)
+}
+
+func (cli *Client) finishPasskeyContinuation(cache *passkeyLinkingCache, sharedSecret []byte, primaryEphemeralIdentity *waCompanionReg.PrimaryEphemeralIdentity) error {
 	const info = "Pairing Information Encryption Key"
 	salt := fmt.Sprintf("Companion Pairing %d with ref %s", cache.deviceType, cache.pairingRef)
-	cache.encryptionKey = hkdfutil.SHA256(sharedSecret, []byte(salt), []byte(info), 32)
-	digest := sha256.Sum256(append(cache.companionNonce, primaryEphemeralIdentity.PublicKey...))
+	updated := *cache
+	updated.encryptionKey = hkdfutil.SHA256(sharedSecret, []byte(salt), []byte(info), 32)
+	if !cli.passkeyLinkingCache.CompareAndSwap(cache, &updated) {
+		return fmt.Errorf("passkey linking cache changed while handling continuation notification")
+	}
+	digest := sha256.Sum256(concatBytes(updated.companionNonce, primaryEphemeralIdentity.PublicKey))
 	codeBytes := make([]byte, 5)
 	for i := range codeBytes {
 		codeBytes[i] = primaryEphemeralIdentity.Nonce[i] ^ digest[i]
@@ -209,6 +223,9 @@ func (cli *Client) handlePasskeyContinuationNotification(ctx context.Context, no
 // was shown to the user and they confirmed it. If the event has the SkipHandoffUX flag, showing the code to the user
 // can be skipped.
 func (cli *Client) SendPasskeyConfirmation(ctx context.Context) error {
+	if cli == nil {
+		return ErrClientIsNil
+	}
 	cache := cli.passkeyLinkingCache.Load()
 	if cache == nil {
 		return fmt.Errorf("no passkey linking cache available")
