@@ -67,6 +67,9 @@ func (cli *Client) uploadPreKeys(ctx context.Context, initialUpload bool) {
 	if err != nil {
 		cli.Log.Errorf("Failed to get prekeys to upload: %v", err)
 		return
+	} else if len(preKeys) == 0 {
+		cli.Log.Warnf("No prekeys returned by store, skipping prekey upload")
+		return
 	}
 	cli.Log.Infof("Uploading %d new prekeys to server", len(preKeys))
 	_, err = cli.sendIQ(ctx, infoQuery{

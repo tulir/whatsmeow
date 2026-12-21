@@ -256,20 +256,26 @@ func (cli *Client) handleOwnDevicesNotification(ctx context.Context, node *waBin
 		jid := child.AttrGetter().JID("jid")
 		if child.Tag == "device" && !jid.IsEmpty() {
 			newDeviceList = append(newDeviceList, jid)
-			altDeviceJID := altJID
-			altDeviceJID.Device = jid.Device
-			altDeviceList = append(altDeviceList, altDeviceJID)
+			if !altJID.IsEmpty() {
+				altDeviceJID := altJID
+				altDeviceJID.Device = jid.Device
+				altDeviceList = append(altDeviceList, altDeviceJID)
+			}
 		}
 	}
 	newHash := participantListHashV2(newDeviceList)
 	if newHash != expectedNewHash {
 		cli.Log.Debugf("Received own device list change notification %s -> %s from %s, but expected hash was %s", oldHash, newHash, fromJID, expectedNewHash)
 		delete(cli.userDevicesCache, ownID)
-		delete(cli.userDevicesCache, ownLID)
+		if !ownLID.IsEmpty() {
+			delete(cli.userDevicesCache, ownLID)
+		}
 	} else {
 		cli.Log.Debugf("Received own device list change notification %s -> %s from %s", oldHash, newHash, fromJID)
 		cli.userDevicesCache[fromJIDPlain] = deviceCache{devices: newDeviceList, dhash: expectedNewHash}
-		cli.userDevicesCache[altJID] = deviceCache{devices: altDeviceList, dhash: participantListHashV2(altDeviceList)}
+		if !altJID.IsEmpty() {
+			cli.userDevicesCache[altJID] = deviceCache{devices: altDeviceList, dhash: participantListHashV2(altDeviceList)}
+		}
 	}
 }
 
