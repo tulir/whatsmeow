@@ -1057,7 +1057,7 @@ const (
 		UPDATE whatsmeow_event_buffer SET plaintext = NULL WHERE our_jid = $1 AND ciphertext_hash = $2
 	`
 	deleteOldBufferedHashesQuery = `
-		DELETE FROM whatsmeow_event_buffer WHERE insert_timestamp < $1
+		DELETE FROM whatsmeow_event_buffer WHERE our_jid = $1 AND insert_timestamp < $2
 	`
 )
 
@@ -1093,7 +1093,7 @@ func (s *SQLStore) ClearBufferedEventPlaintext(ctx context.Context, ciphertextHa
 func (s *SQLStore) DeleteOldBufferedHashes(ctx context.Context) error {
 	// The WhatsApp servers only buffer events for 14 days,
 	// so we can safely delete anything older than that.
-	_, err := s.db.Exec(ctx, deleteOldBufferedHashesQuery, time.Now().Add(-14*24*time.Hour).UnixMilli())
+	_, err := s.db.Exec(ctx, deleteOldBufferedHashesQuery, s.JID, time.Now().Add(-14*24*time.Hour).UnixMilli())
 	return err
 }
 
