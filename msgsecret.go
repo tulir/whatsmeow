@@ -352,7 +352,6 @@ func (cli *Client) DecryptSecretEncryptedMessage(ctx context.Context, evt *event
 	return &msg, nil
 }
 
-// DecryptConditionalRevealMessage decrypts the inner protobuf message from a ConditionalRevealMessage using the 32-byte reveal key.
 func DecryptConditionalRevealMessage(msg *waE2E.ConditionalRevealMessage, revealKey []byte) (*waE2E.Message, error) {
 	if msg == nil {
 		return nil, ErrNotConditionalRevealMessage

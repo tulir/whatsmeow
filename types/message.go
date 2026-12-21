@@ -82,7 +82,6 @@ type MsgBotInfo struct {
 	ClientThreadID string
 }
 
-// ScheduledMessageMeta contains metadata from <meta type="scheduled_message"> or WebMessageInfo.ScheduledMessageMetadata.
 type ScheduledMessageMeta struct {
 	ScheduledTimestamp time.Time
 	RevealKeyID        string

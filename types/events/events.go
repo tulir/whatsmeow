@@ -711,18 +711,17 @@ type NotifyAccountReachoutTimelock struct {
 }
 
 type ScheduledMessagePost struct {
-	Mex         MexNotificationData
-	ChatJID     types.JID
-	RevealKeyID string
-	Status      string
-	ErrorCode   string
+	Mex         MexNotificationData `json:"-"`
+	ChatJID     types.JID           `json:"chat_jid"`
+	RevealKeyID string              `json:"rkid"`
+	Status      string              `json:"status"`
 }
 
 type ScheduledMessageReveal struct {
-	Mex                MexNotificationData
-	ChatJID            types.JID
-	SenderJID          types.JID
-	RevealKeyID        string
-	RevealKey          []byte
-	ScheduledTimestamp time.Time
+	Mex                MexNotificationData `json:"-"`
+	ChatJID            types.JID           `json:"chat_jid"`
+	SenderJID          types.JID           `json:"sender_user_jid"`
+	RevealKeyID        string              `json:"rkid"`
+	RevealKey          []byte              `json:"rk"`
+	ScheduledTimestamp jsontime.Unix       `json:"st"`
 }

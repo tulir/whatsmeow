@@ -189,19 +189,9 @@ func (cli *Client) parseMsgBotInfo(node waBinary.Node) (botInfo types.MsgBotInfo
 }
 
 func parseScheduledRevealKey(content any) ([]byte, error) {
-	var raw []byte
-	switch v := content.(type) {
-	case nil:
-		return nil, nil
-	case []byte:
-		raw = v
-	case string:
-		raw = []byte(v)
-	default:
+	raw, ok := content.([]byte)
+	if !ok {
 		return nil, fmt.Errorf("unexpected scheduled message reveal key content type %T", content)
-	}
-	if len(raw) == 0 {
-		return nil, nil
 	}
 	if len(raw) == 32 {
 		return bytes.Clone(raw), nil
@@ -217,60 +207,54 @@ func parseScheduledRevealKey(content any) ([]byte, error) {
 }
 
 func (cli *Client) parseMsgMetaInfo(node waBinary.Node) (metaInfo types.MsgMetaInfo, err error) {
-	err = cli.parseMsgMetaInfoInto(node, &metaInfo)
-	return
-}
-
-func (cli *Client) parseMsgMetaInfoInto(node waBinary.Node, metaInfo *types.MsgMetaInfo) error {
-	metaNode := node
-	if metaNode.Tag != "meta" {
-		metaNode = node.GetChildByTag("meta")
-	}
+	metaNode := node.GetChildByTag("meta")
 
 	ag := metaNode.AttrGetter()
-	if targetID := types.MessageID(ag.OptionalString("target_id")); targetID != "" {
-		metaInfo.TargetID = targetID
-	}
-	if targetSender := ag.OptionalJIDOrEmpty("target_sender_jid"); !targetSender.IsEmpty() {
-		metaInfo.TargetSender = targetSender
-	}
-	if targetChat := ag.OptionalJIDOrEmpty("target_chat_jid"); !targetChat.IsEmpty() {
-		metaInfo.TargetChat = targetChat
-	}
-	if deprecatedLIDSession, ok := ag.GetBool("deprecated_lid_session", false); ok {
+	metaInfo.TargetID = types.MessageID(ag.OptionalString("target_id"))
+	metaInfo.TargetSender = ag.OptionalJIDOrEmpty("target_sender_jid")
+	metaInfo.TargetChat = ag.OptionalJIDOrEmpty("target_chat_jid")
+	deprecatedLIDSession, ok := ag.GetBool("deprecated_lid_session", false)
+	if ok {
 		metaInfo.DeprecatedLIDSession = &deprecatedLIDSession
 	}
-	if threadMsgID := types.MessageID(ag.OptionalString("thread_msg_id")); threadMsgID != "" {
-		metaInfo.ThreadMessageID = threadMsgID
-	}
-	if threadMsgSender := ag.OptionalJIDOrEmpty("thread_msg_sender_jid"); !threadMsgSender.IsEmpty() {
-		metaInfo.ThreadMessageSenderJID = threadMsgSender
-	}
+	metaInfo.ThreadMessageID = types.MessageID(ag.OptionalString("thread_msg_id"))
+	metaInfo.ThreadMessageSenderJID = ag.OptionalJIDOrEmpty("thread_msg_sender_jid")
 	if ag.OptionalString("type") == "scheduled_message" {
-		st := ag.OptionalUnixTime("st")
-		var rkid string
-		var revealKey []byte
-		if keyNode, hasKey := metaNode.GetOptionalChildByTag("key"); hasKey {
-			keyAG := keyNode.AttrGetter()
-			rkid = keyAG.OptionalString("rkid")
-			if err := keyAG.Error(); err != nil {
-				return err
-			}
-			var err error
-			revealKey, err = parseScheduledRevealKey(keyNode.Content)
-			if err != nil {
-				return err
-			}
+		st := ag.UnixTime("st")
+		if err = ag.Error(); err != nil {
+			return
 		}
-		if rkid != "" || !st.IsZero() {
-			metaInfo.ScheduledMessage = &types.ScheduledMessageMeta{
-				ScheduledTimestamp: st,
-				RevealKeyID:        rkid,
-				RevealKey:          revealKey,
-			}
+		if st.IsZero() || st.Unix() <= 0 {
+			err = fmt.Errorf("scheduled_message meta has non-positive st")
+			return
+		}
+		keyNode, hasKey := metaNode.GetOptionalChildByTag("key")
+		if !hasKey {
+			err = fmt.Errorf("scheduled_message meta missing <key> child")
+			return
+		}
+		keyAG := keyNode.AttrGetter()
+		rkid := keyAG.String("rkid")
+		if err = keyAG.Error(); err != nil {
+			return
+		}
+		if rkid == "" {
+			err = fmt.Errorf("scheduled_message meta key has empty rkid")
+			return
+		}
+		var revealKey []byte
+		revealKey, err = parseScheduledRevealKey(keyNode.Content)
+		if err != nil {
+			return
+		}
+		metaInfo.ScheduledMessage = &types.ScheduledMessageMeta{
+			ScheduledTimestamp: st,
+			RevealKeyID:        rkid,
+			RevealKey:          revealKey,
 		}
 	}
-	return ag.Error()
+	err = ag.Error()
+	return
 }
 
 func (cli *Client) parseMessageInfo(node *waBinary.Node) (*types.MessageInfo, error) {
@@ -307,7 +291,7 @@ func (cli *Client) parseMessageInfo(node *waBinary.Node) (*types.MessageInfo, er
 				cli.Log.Warnf("Failed to parse <bot> node in %s: %v", info.ID, err)
 			}
 		case "meta":
-			err = cli.parseMsgMetaInfoInto(child, &info.MsgMetaInfo)
+			info.MsgMetaInfo, err = cli.parseMsgMetaInfo(child)
 			if err != nil {
 				cli.Log.Warnf("Failed to parse <meta> node in %s: %v", info.ID, err)
 			}

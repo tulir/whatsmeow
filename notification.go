@@ -8,15 +8,12 @@ package whatsmeow
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
+	"go.mau.fi/util/jsontime"
 	"google.golang.org/protobuf/proto"
 
 	"go.mau.fi/whatsmeow/appstate"
@@ -442,73 +439,8 @@ type newsletterEvent struct {
 	// _on_metadata_update
 	// _on_state_change -> id, is_requestor, state
 	NotifyAccountReachoutTimelock *events.NotifyAccountReachoutTimelock `json:"xwa2_notify_account_reachout_timelock"`
-	ScheduledMessagePost          *scheduledMessagePostPayload          `json:"xwa2_notify_scheduled_message_post"`
-	ScheduledMessageReveal        *scheduledMessageRevealPayload        `json:"xwa2_notify_scheduled_message_reveal"`
-}
-
-type scheduledMessagePostPayload struct {
-	ChatJID     string          `json:"chat_jid"`
-	RevealKeyID string          `json:"rkid"`
-	Status      string          `json:"status"`
-	ErrorCode   json.RawMessage `json:"error_code"`
-}
-
-type scheduledMessageRevealPayload struct {
-	ChatJID            string          `json:"chat_jid"`
-	SenderUserJID      string          `json:"sender_user_jid"`
-	RevealKeyID        string          `json:"rkid"`
-	RevealKey          string          `json:"rk"`
-	ScheduledTimestamp json.RawMessage `json:"st"`
-}
-
-func decodeBase64RevealKey(raw string) ([]byte, error) {
-	normalized := strings.NewReplacer("-", "+", "_", "/").Replace(strings.TrimRight(raw, "="))
-	key, err := base64.RawStdEncoding.DecodeString(normalized)
-	if err != nil {
-		return nil, err
-	}
-	if len(key) != 32 {
-		return nil, fmt.Errorf("unexpected reveal key length %d", len(key))
-	}
-	return key, nil
-}
-
-func parseMexErrorCode(raw json.RawMessage) string {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "null" {
-		return ""
-	}
-	var str string
-	if err := json.Unmarshal(raw, &str); err == nil {
-		return str
-	}
-	return trimmed
-}
-
-func parseMexUnixTime(raw json.RawMessage) (time.Time, error) {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "null" {
-		return time.Time{}, nil
-	}
-	var ts int64
-	if err := json.Unmarshal(raw, &ts); err != nil {
-		var str string
-		if strErr := json.Unmarshal(raw, &str); strErr != nil {
-			return time.Time{}, err
-		}
-		if str == "" {
-			return time.Time{}, nil
-		}
-		parsed, parseErr := strconv.ParseInt(str, 10, 64)
-		if parseErr != nil {
-			return time.Time{}, parseErr
-		}
-		ts = parsed
-	}
-	if ts <= 0 {
-		return time.Time{}, nil
-	}
-	return time.Unix(ts, 0), nil
+	ScheduledMessagePost          *events.ScheduledMessagePost          `json:"xwa2_notify_scheduled_message_post"`
+	ScheduledMessageReveal        *events.ScheduledMessageReveal        `json:"xwa2_notify_scheduled_message_reveal"`
 }
 
 func (cli *Client) handleMexNotification(ctx context.Context, node *waBinary.Node) (cancelled bool) {
@@ -550,59 +482,18 @@ func (cli *Client) handleMexNotification(ctx context.Context, node *waBinary.Nod
 				cli.Log.Warnf("Scheduled message post notification missing rkid or status")
 				continue
 			}
-			var chatJID types.JID
-			if post.ChatJID != "" {
-				chatJID, err = types.ParseJID(post.ChatJID)
-				if err != nil {
-					cli.Log.Warnf("Failed to parse chat_jid %q in scheduled message post notification: %v", post.ChatJID, err)
-					continue
-				}
-			}
-			cancelled = cli.dispatchEvent(&events.ScheduledMessagePost{
-				Mex:         mnd,
-				ChatJID:     chatJID,
-				RevealKeyID: post.RevealKeyID,
-				Status:      post.Status,
-				ErrorCode:   parseMexErrorCode(post.ErrorCode),
-			}) || cancelled
+			post.Mex = mnd
+			cancelled = cli.dispatchEvent(post) || cancelled
 		} else if reveal := wrapper.Data.ScheduledMessageReveal; reveal != nil {
-			if reveal.RevealKeyID == "" || reveal.RevealKey == "" {
-				cli.Log.Warnf("Scheduled message reveal notification missing rkid or rk")
+			if reveal.RevealKeyID == "" || len(reveal.RevealKey) != 32 {
+				cli.Log.Warnf("Scheduled message reveal notification missing rkid or invalid reveal key length %d", len(reveal.RevealKey))
 				continue
 			}
-			revealKey, err := decodeBase64RevealKey(reveal.RevealKey)
-			if err != nil {
-				cli.Log.Warnf("Failed to decode reveal key in scheduled message reveal notification: %v", err)
-				continue
+			if reveal.ScheduledTimestamp.Unix() <= 0 {
+				reveal.ScheduledTimestamp = jsontime.Unix{}
 			}
-			var chatJID types.JID
-			if reveal.ChatJID != "" {
-				chatJID, err = types.ParseJID(reveal.ChatJID)
-				if err != nil {
-					cli.Log.Warnf("Failed to parse chat_jid %q in scheduled message reveal notification: %v", reveal.ChatJID, err)
-					continue
-				}
-			}
-			var senderJID types.JID
-			if reveal.SenderUserJID != "" {
-				senderJID, err = types.ParseJID(reveal.SenderUserJID)
-				if err != nil {
-					cli.Log.Warnf("Failed to parse sender_user_jid %q in scheduled message reveal notification: %v", reveal.SenderUserJID, err)
-					continue
-				}
-			}
-			scheduledTS, err := parseMexUnixTime(reveal.ScheduledTimestamp)
-			if err != nil {
-				cli.Log.Warnf("Failed to parse scheduled timestamp in scheduled message reveal notification: %v", err)
-			}
-			cancelled = cli.dispatchEvent(&events.ScheduledMessageReveal{
-				Mex:                mnd,
-				ChatJID:            chatJID,
-				SenderJID:          senderJID,
-				RevealKeyID:        reveal.RevealKeyID,
-				RevealKey:          revealKey,
-				ScheduledTimestamp: scheduledTS,
-			}) || cancelled
+			reveal.Mex = mnd
+			cancelled = cli.dispatchEvent(reveal) || cancelled
 		}
 	}
 	return
