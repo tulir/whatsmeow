@@ -710,6 +710,37 @@ type NotifyAccountReachoutTimelock struct {
 	TimeEnforcementEnds jsontime.UnixString `json:"time_enforcement_ends,omitzero"`
 }
 
+// UsernameSet is emitted when another user sets or changes their username.
+type UsernameSet struct {
+	Mex      MexNotificationData
+	LID      types.JID
+	Username string
+}
+
+// UsernameDelete is emitted when another user removes their username.
+type UsernameDelete struct {
+	Mex         MexNotificationData
+	LID         types.JID
+	DisplayName string // The name WhatsApp shows for the user without a username, if any.
+}
+
+// UsernameInfo contains the username settings of the current user from an OwnUsernameUpdate event.
+type UsernameInfo struct {
+	Username string `json:"username"`
+	State    string `json:"state"` // ACTIVE or RESERVED
+	PIN      string `json:"pin"`   // The username key that others need to find the user by username.
+}
+
+// OwnUsernameUpdate is emitted when the current user's username settings change, e.g. from another device.
+type OwnUsernameUpdate struct {
+	Mex MexNotificationData
+	LID types.JID
+	// The new username settings. If nil, the server didn't include them.
+	Info *UsernameInfo
+	// Revoked is true if WhatsApp revoked the username.
+	Revoked bool
+}
+
 type ScheduledMessagePost struct {
 	Mex         MexNotificationData `json:"-"`
 	ChatJID     types.JID           `json:"chat_jid"`
