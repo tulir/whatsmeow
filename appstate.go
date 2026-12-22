@@ -189,6 +189,7 @@ func (cli *Client) collectEventsToDispatch(
 ) error {
 	if name == appstate.WAPatchCriticalUnblockLow && fullSync && !cli.EmitAppStateEventsOnFullSync {
 		var contacts []store.ContactEntry
+		usernames := getContactUsernames(mutations)
 		mutations, contacts = cli.filterContacts(mutations)
 		cli.Log.Debugf("Mass inserting app state snapshot with %d contacts into the store", len(contacts))
 		err := cli.Store.Contacts.PutAllContactNames(ctx, contacts)
@@ -196,6 +197,7 @@ func (cli *Client) collectEventsToDispatch(
 			// This is a fairly serious failure, so just abort the whole thing
 			return fmt.Errorf("failed to update contact store with data from snapshot: %v", err)
 		}
+		cli.storeContactUsernames(ctx, usernames)
 	}
 	for _, mutation := range mutations {
 		if eventsToDispatch != nil && mutation.Operation == waServerSync.SyncdMutation_SET {
@@ -307,6 +309,7 @@ func (cli *Client) dispatchAppState(ctx context.Context, name appstate.WAPatchNa
 		eventToDispatch = &events.Contact{JID: jid, Timestamp: ts, Action: act, FromFullSync: fullSync}
 		if cli.Store.Contacts != nil {
 			storeUpdateError = cli.Store.Contacts.PutContactName(ctx, jid, act.GetFirstName(), act.GetFullName())
+			cli.storeContactUsernames(ctx, appendContactActionUsername(nil, jid, act))
 		}
 	case appstate.IndexClearChat:
 		act := mutation.Action.GetClearChatAction()
