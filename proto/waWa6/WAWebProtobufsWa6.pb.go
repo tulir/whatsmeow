@@ -13,6 +13,8 @@ import (
 
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+
+	waCert "go.mau.fi/whatsmeow/proto/waCert"
 )
 
 const (
@@ -1590,17 +1592,18 @@ func (x *HandshakeMessage_ServerHello) GetExtendedCiphertext() []byte {
 }
 
 type HandshakeMessage_ClientHello struct {
-	state                      protoimpl.MessageState            `protogen:"open.v1"`
-	Ephemeral                  []byte                            `protobuf:"bytes,1,opt,name=ephemeral" json:"ephemeral,omitempty"`
-	Static                     []byte                            `protobuf:"bytes,2,opt,name=static" json:"static,omitempty"`
-	Payload                    []byte                            `protobuf:"bytes,3,opt,name=payload" json:"payload,omitempty"`
-	UseExtended                *bool                             `protobuf:"varint,4,opt,name=useExtended" json:"useExtended,omitempty"`
-	ExtendedCiphertext         []byte                            `protobuf:"bytes,5,opt,name=extendedCiphertext" json:"extendedCiphertext,omitempty"`
-	PaddedBytes                []byte                            `protobuf:"bytes,6,opt,name=paddedBytes" json:"paddedBytes,omitempty"`
-	SendServerHelloPaddedBytes *bool                             `protobuf:"varint,7,opt,name=sendServerHelloPaddedBytes" json:"sendServerHelloPaddedBytes,omitempty"`
-	SimulateXxkemFs            *bool                             `protobuf:"varint,8,opt,name=simulateXxkemFs" json:"simulateXxkemFs,omitempty"`
-	PqMode                     *HandshakeMessage_HandshakePqMode `protobuf:"varint,9,opt,name=pqMode,enum=WAWebProtobufsWa6.HandshakeMessage_HandshakePqMode" json:"pqMode,omitempty"`
-	ExtendedEphemeral          []byte                            `protobuf:"bytes,10,opt,name=extendedEphemeral" json:"extendedEphemeral,omitempty"`
+	state                      protoimpl.MessageState                                        `protogen:"open.v1"`
+	Ephemeral                  []byte                                                        `protobuf:"bytes,1,opt,name=ephemeral" json:"ephemeral,omitempty"`
+	Static                     []byte                                                        `protobuf:"bytes,2,opt,name=static" json:"static,omitempty"`
+	Payload                    []byte                                                        `protobuf:"bytes,3,opt,name=payload" json:"payload,omitempty"`
+	UseExtended                *bool                                                         `protobuf:"varint,4,opt,name=useExtended" json:"useExtended,omitempty"`
+	ExtendedCiphertext         []byte                                                        `protobuf:"bytes,5,opt,name=extendedCiphertext" json:"extendedCiphertext,omitempty"`
+	PaddedBytes                []byte                                                        `protobuf:"bytes,6,opt,name=paddedBytes" json:"paddedBytes,omitempty"`
+	SendServerHelloPaddedBytes *bool                                                         `protobuf:"varint,7,opt,name=sendServerHelloPaddedBytes" json:"sendServerHelloPaddedBytes,omitempty"`
+	SimulateXxkemFs            *bool                                                         `protobuf:"varint,8,opt,name=simulateXxkemFs" json:"simulateXxkemFs,omitempty"`
+	PqMode                     *HandshakeMessage_HandshakePqMode                             `protobuf:"varint,9,opt,name=pqMode,enum=WAWebProtobufsWa6.HandshakeMessage_HandshakePqMode" json:"pqMode,omitempty"`
+	ExtendedEphemeral          []byte                                                        `protobuf:"bytes,10,opt,name=extendedEphemeral" json:"extendedEphemeral,omitempty"`
+	ServerAuthProfile          *waCert.CertChain_NoiseCertificate_Details_CertificateProfile `protobuf:"varint,12,opt,name=serverAuthProfile,enum=WAWebProtobufsCert.CertChain_NoiseCertificate_Details_CertificateProfile" json:"serverAuthProfile,omitempty"`
 	unknownFields              protoimpl.UnknownFields
 	sizeCache                  protoimpl.SizeCache
 }
@@ -1703,6 +1706,13 @@ func (x *HandshakeMessage_ClientHello) GetExtendedEphemeral() []byte {
 		return x.ExtendedEphemeral
 	}
 	return nil
+}
+
+func (x *HandshakeMessage_ClientHello) GetServerAuthProfile() waCert.CertChain_NoiseCertificate_Details_CertificateProfile {
+	if x != nil && x.ServerAuthProfile != nil {
+		return *x.ServerAuthProfile
+	}
+	return waCert.CertChain_NoiseCertificate_Details_CertificateProfile(0)
 }
 
 type ClientPayload_DNSSource struct {
@@ -2429,8 +2439,7 @@ var File_waWa6_WAWebProtobufsWa6_proto protoreflect.FileDescriptor
 
 const file_waWa6_WAWebProtobufsWa6_proto_rawDesc = "" +
 	"\n" +
-	"\x1dwaWa6/WAWebProtobufsWa6.proto\x12\x11WAWebProtobufsWa6\"\x8d\n" +
-	"\n" +
+	"\x1dwaWa6/WAWebProtobufsWa6.proto\x12\x11WAWebProtobufsWa6\x1a\x1fwaCert/WAWebProtobufsCert.proto\"\x86\v\n" +
 	"\x10HandshakeMessage\x12Q\n" +
 	"\vclientHello\x18\x02 \x01(\v2/.WAWebProtobufsWa6.HandshakeMessage.ClientHelloR\vclientHello\x12Q\n" +
 	"\vserverHello\x18\x03 \x01(\v2/.WAWebProtobufsWa6.HandshakeMessage.ServerHelloR\vserverHello\x12T\n" +
@@ -2447,7 +2456,7 @@ const file_waWa6_WAWebProtobufsWa6_proto_rawDesc = "" +
 	"\apayload\x18\x03 \x01(\fR\apayload\x12&\n" +
 	"\x0eextendedStatic\x18\x04 \x01(\fR\x0eextendedStatic\x12\"\n" +
 	"\fpaddingBytes\x18\x05 \x01(\fR\fpaddingBytes\x12.\n" +
-	"\x12extendedCiphertext\x18\x06 \x01(\fR\x12extendedCiphertext\x1a\xb6\x03\n" +
+	"\x12extendedCiphertext\x18\x06 \x01(\fR\x12extendedCiphertext\x1a\xaf\x04\n" +
 	"\vClientHello\x12\x1c\n" +
 	"\tephemeral\x18\x01 \x01(\fR\tephemeral\x12\x16\n" +
 	"\x06static\x18\x02 \x01(\fR\x06static\x12\x18\n" +
@@ -2459,7 +2468,8 @@ const file_waWa6_WAWebProtobufsWa6_proto_rawDesc = "" +
 	"\x0fsimulateXxkemFs\x18\b \x01(\bR\x0fsimulateXxkemFs\x12K\n" +
 	"\x06pqMode\x18\t \x01(\x0e23.WAWebProtobufsWa6.HandshakeMessage.HandshakePqModeR\x06pqMode\x12,\n" +
 	"\x11extendedEphemeral\x18\n" +
-	" \x01(\fR\x11extendedEphemeral\"\xa8\x01\n" +
+	" \x01(\fR\x11extendedEphemeral\x12w\n" +
+	"\x11serverAuthProfile\x18\f \x01(\x0e2I.WAWebProtobufsCert.CertChain.NoiseCertificate.Details.CertificateProfileR\x11serverAuthProfile\"\xa8\x01\n" +
 	"\x0fHandshakePqMode\x12\x1d\n" +
 	"\x19HANDSHAKE_PQ_MODE_UNKNOWN\x10\x00\x12\t\n" +
 	"\x05XXKEM\x10\x01\x12\f\n" +
@@ -2738,32 +2748,33 @@ func file_waWa6_WAWebProtobufsWa6_proto_rawDescGZIP() []byte {
 var file_waWa6_WAWebProtobufsWa6_proto_enumTypes = make([]protoimpl.EnumInfo, 13)
 var file_waWa6_WAWebProtobufsWa6_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_waWa6_WAWebProtobufsWa6_proto_goTypes = []any{
-	(HandshakeMessage_HandshakePqMode)(0),               // 0: WAWebProtobufsWa6.HandshakeMessage.HandshakePqMode
-	(ClientPayload_TrafficAnonymization)(0),             // 1: WAWebProtobufsWa6.ClientPayload.TrafficAnonymization
-	(ClientPayload_AccountType)(0),                      // 2: WAWebProtobufsWa6.ClientPayload.AccountType
-	(ClientPayload_Product)(0),                          // 3: WAWebProtobufsWa6.ClientPayload.Product
-	(ClientPayload_ConnectType)(0),                      // 4: WAWebProtobufsWa6.ClientPayload.ConnectType
-	(ClientPayload_ConnectReason)(0),                    // 5: WAWebProtobufsWa6.ClientPayload.ConnectReason
-	(ClientPayload_IOSAppExtension)(0),                  // 6: WAWebProtobufsWa6.ClientPayload.IOSAppExtension
-	(ClientPayload_DNSSource_DNSResolutionMethod)(0),    // 7: WAWebProtobufsWa6.ClientPayload.DNSSource.DNSResolutionMethod
-	(ClientPayload_WebInfo_WebSubPlatform)(0),           // 8: WAWebProtobufsWa6.ClientPayload.WebInfo.WebSubPlatform
-	(ClientPayload_UserAgent_DeviceType)(0),             // 9: WAWebProtobufsWa6.ClientPayload.UserAgent.DeviceType
-	(ClientPayload_UserAgent_DistributionChannel)(0),    // 10: WAWebProtobufsWa6.ClientPayload.UserAgent.DistributionChannel
-	(ClientPayload_UserAgent_ReleaseChannel)(0),         // 11: WAWebProtobufsWa6.ClientPayload.UserAgent.ReleaseChannel
-	(ClientPayload_UserAgent_Platform)(0),               // 12: WAWebProtobufsWa6.ClientPayload.UserAgent.Platform
-	(*HandshakeMessage)(nil),                            // 13: WAWebProtobufsWa6.HandshakeMessage
-	(*ClientPayload)(nil),                               // 14: WAWebProtobufsWa6.ClientPayload
-	(*HandshakeMessage_ClientFinish)(nil),               // 15: WAWebProtobufsWa6.HandshakeMessage.ClientFinish
-	(*HandshakeMessage_ServerHello)(nil),                // 16: WAWebProtobufsWa6.HandshakeMessage.ServerHello
-	(*HandshakeMessage_ClientHello)(nil),                // 17: WAWebProtobufsWa6.HandshakeMessage.ClientHello
-	(*ClientPayload_DNSSource)(nil),                     // 18: WAWebProtobufsWa6.ClientPayload.DNSSource
-	(*ClientPayload_WebInfo)(nil),                       // 19: WAWebProtobufsWa6.ClientPayload.WebInfo
-	(*ClientPayload_UserAgent)(nil),                     // 20: WAWebProtobufsWa6.ClientPayload.UserAgent
-	(*ClientPayload_IntegrationAttestation)(nil),        // 21: WAWebProtobufsWa6.ClientPayload.IntegrationAttestation
-	(*ClientPayload_InteropData)(nil),                   // 22: WAWebProtobufsWa6.ClientPayload.InteropData
-	(*ClientPayload_DevicePairingRegistrationData)(nil), // 23: WAWebProtobufsWa6.ClientPayload.DevicePairingRegistrationData
-	(*ClientPayload_WebInfo_WebdPayload)(nil),           // 24: WAWebProtobufsWa6.ClientPayload.WebInfo.WebdPayload
-	(*ClientPayload_UserAgent_AppVersion)(nil),          // 25: WAWebProtobufsWa6.ClientPayload.UserAgent.AppVersion
+	(HandshakeMessage_HandshakePqMode)(0),                             // 0: WAWebProtobufsWa6.HandshakeMessage.HandshakePqMode
+	(ClientPayload_TrafficAnonymization)(0),                           // 1: WAWebProtobufsWa6.ClientPayload.TrafficAnonymization
+	(ClientPayload_AccountType)(0),                                    // 2: WAWebProtobufsWa6.ClientPayload.AccountType
+	(ClientPayload_Product)(0),                                        // 3: WAWebProtobufsWa6.ClientPayload.Product
+	(ClientPayload_ConnectType)(0),                                    // 4: WAWebProtobufsWa6.ClientPayload.ConnectType
+	(ClientPayload_ConnectReason)(0),                                  // 5: WAWebProtobufsWa6.ClientPayload.ConnectReason
+	(ClientPayload_IOSAppExtension)(0),                                // 6: WAWebProtobufsWa6.ClientPayload.IOSAppExtension
+	(ClientPayload_DNSSource_DNSResolutionMethod)(0),                  // 7: WAWebProtobufsWa6.ClientPayload.DNSSource.DNSResolutionMethod
+	(ClientPayload_WebInfo_WebSubPlatform)(0),                         // 8: WAWebProtobufsWa6.ClientPayload.WebInfo.WebSubPlatform
+	(ClientPayload_UserAgent_DeviceType)(0),                           // 9: WAWebProtobufsWa6.ClientPayload.UserAgent.DeviceType
+	(ClientPayload_UserAgent_DistributionChannel)(0),                  // 10: WAWebProtobufsWa6.ClientPayload.UserAgent.DistributionChannel
+	(ClientPayload_UserAgent_ReleaseChannel)(0),                       // 11: WAWebProtobufsWa6.ClientPayload.UserAgent.ReleaseChannel
+	(ClientPayload_UserAgent_Platform)(0),                             // 12: WAWebProtobufsWa6.ClientPayload.UserAgent.Platform
+	(*HandshakeMessage)(nil),                                          // 13: WAWebProtobufsWa6.HandshakeMessage
+	(*ClientPayload)(nil),                                             // 14: WAWebProtobufsWa6.ClientPayload
+	(*HandshakeMessage_ClientFinish)(nil),                             // 15: WAWebProtobufsWa6.HandshakeMessage.ClientFinish
+	(*HandshakeMessage_ServerHello)(nil),                              // 16: WAWebProtobufsWa6.HandshakeMessage.ServerHello
+	(*HandshakeMessage_ClientHello)(nil),                              // 17: WAWebProtobufsWa6.HandshakeMessage.ClientHello
+	(*ClientPayload_DNSSource)(nil),                                   // 18: WAWebProtobufsWa6.ClientPayload.DNSSource
+	(*ClientPayload_WebInfo)(nil),                                     // 19: WAWebProtobufsWa6.ClientPayload.WebInfo
+	(*ClientPayload_UserAgent)(nil),                                   // 20: WAWebProtobufsWa6.ClientPayload.UserAgent
+	(*ClientPayload_IntegrationAttestation)(nil),                      // 21: WAWebProtobufsWa6.ClientPayload.IntegrationAttestation
+	(*ClientPayload_InteropData)(nil),                                 // 22: WAWebProtobufsWa6.ClientPayload.InteropData
+	(*ClientPayload_DevicePairingRegistrationData)(nil),               // 23: WAWebProtobufsWa6.ClientPayload.DevicePairingRegistrationData
+	(*ClientPayload_WebInfo_WebdPayload)(nil),                         // 24: WAWebProtobufsWa6.ClientPayload.WebInfo.WebdPayload
+	(*ClientPayload_UserAgent_AppVersion)(nil),                        // 25: WAWebProtobufsWa6.ClientPayload.UserAgent.AppVersion
+	(waCert.CertChain_NoiseCertificate_Details_CertificateProfile)(0), // 26: WAWebProtobufsCert.CertChain.NoiseCertificate.Details.CertificateProfile
 }
 var file_waWa6_WAWebProtobufsWa6_proto_depIdxs = []int32{
 	17, // 0: WAWebProtobufsWa6.HandshakeMessage.clientHello:type_name -> WAWebProtobufsWa6.HandshakeMessage.ClientHello
@@ -2782,19 +2793,20 @@ var file_waWa6_WAWebProtobufsWa6_proto_depIdxs = []int32{
 	2,  // 13: WAWebProtobufsWa6.ClientPayload.accountType:type_name -> WAWebProtobufsWa6.ClientPayload.AccountType
 	21, // 14: WAWebProtobufsWa6.ClientPayload.integrationAttestation:type_name -> WAWebProtobufsWa6.ClientPayload.IntegrationAttestation
 	0,  // 15: WAWebProtobufsWa6.HandshakeMessage.ClientHello.pqMode:type_name -> WAWebProtobufsWa6.HandshakeMessage.HandshakePqMode
-	7,  // 16: WAWebProtobufsWa6.ClientPayload.DNSSource.dnsMethod:type_name -> WAWebProtobufsWa6.ClientPayload.DNSSource.DNSResolutionMethod
-	24, // 17: WAWebProtobufsWa6.ClientPayload.WebInfo.webdPayload:type_name -> WAWebProtobufsWa6.ClientPayload.WebInfo.WebdPayload
-	8,  // 18: WAWebProtobufsWa6.ClientPayload.WebInfo.webSubPlatform:type_name -> WAWebProtobufsWa6.ClientPayload.WebInfo.WebSubPlatform
-	12, // 19: WAWebProtobufsWa6.ClientPayload.UserAgent.platform:type_name -> WAWebProtobufsWa6.ClientPayload.UserAgent.Platform
-	25, // 20: WAWebProtobufsWa6.ClientPayload.UserAgent.appVersion:type_name -> WAWebProtobufsWa6.ClientPayload.UserAgent.AppVersion
-	11, // 21: WAWebProtobufsWa6.ClientPayload.UserAgent.releaseChannel:type_name -> WAWebProtobufsWa6.ClientPayload.UserAgent.ReleaseChannel
-	9,  // 22: WAWebProtobufsWa6.ClientPayload.UserAgent.deviceType:type_name -> WAWebProtobufsWa6.ClientPayload.UserAgent.DeviceType
-	10, // 23: WAWebProtobufsWa6.ClientPayload.UserAgent.distributionChannel:type_name -> WAWebProtobufsWa6.ClientPayload.UserAgent.DistributionChannel
-	24, // [24:24] is the sub-list for method output_type
-	24, // [24:24] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	26, // 16: WAWebProtobufsWa6.HandshakeMessage.ClientHello.serverAuthProfile:type_name -> WAWebProtobufsCert.CertChain.NoiseCertificate.Details.CertificateProfile
+	7,  // 17: WAWebProtobufsWa6.ClientPayload.DNSSource.dnsMethod:type_name -> WAWebProtobufsWa6.ClientPayload.DNSSource.DNSResolutionMethod
+	24, // 18: WAWebProtobufsWa6.ClientPayload.WebInfo.webdPayload:type_name -> WAWebProtobufsWa6.ClientPayload.WebInfo.WebdPayload
+	8,  // 19: WAWebProtobufsWa6.ClientPayload.WebInfo.webSubPlatform:type_name -> WAWebProtobufsWa6.ClientPayload.WebInfo.WebSubPlatform
+	12, // 20: WAWebProtobufsWa6.ClientPayload.UserAgent.platform:type_name -> WAWebProtobufsWa6.ClientPayload.UserAgent.Platform
+	25, // 21: WAWebProtobufsWa6.ClientPayload.UserAgent.appVersion:type_name -> WAWebProtobufsWa6.ClientPayload.UserAgent.AppVersion
+	11, // 22: WAWebProtobufsWa6.ClientPayload.UserAgent.releaseChannel:type_name -> WAWebProtobufsWa6.ClientPayload.UserAgent.ReleaseChannel
+	9,  // 23: WAWebProtobufsWa6.ClientPayload.UserAgent.deviceType:type_name -> WAWebProtobufsWa6.ClientPayload.UserAgent.DeviceType
+	10, // 24: WAWebProtobufsWa6.ClientPayload.UserAgent.distributionChannel:type_name -> WAWebProtobufsWa6.ClientPayload.UserAgent.DistributionChannel
+	25, // [25:25] is the sub-list for method output_type
+	25, // [25:25] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_waWa6_WAWebProtobufsWa6_proto_init() }

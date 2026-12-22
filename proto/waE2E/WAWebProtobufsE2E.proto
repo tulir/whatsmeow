@@ -348,6 +348,13 @@ message ChatModeFutureProof {
 		BLOCKED = 2;
 	}
 
+	message InternalPilotTrigger {
+	}
+
+	oneof trigger {
+		InternalPilotTrigger internalPilot = 20;
+	}
+
 	optional ChatMode chatMode = 1;
 }
 
@@ -1095,6 +1102,7 @@ message ProtocolMessage {
 		GROUP_ROOT_KEY_SHARE = 44;
 		DRAFT_MESSAGE_SYNC = 45;
 		COMPANION_RECOVERY_KEY_DISTRIBUTION = 46;
+		WASA_PAIRING_CONFIRM = 47;
 	}
 
 	optional WACommon.MessageKey key = 1;
@@ -1137,6 +1145,7 @@ message ProtocolMessage {
 	optional MessageEditDisplayType messageEditDisplayType = 42;
 	optional DraftMessageSync draftMessageSync = 43;
 	optional CompanionRecoveryKeyDistribution companionRecoveryKeyDistribution = 44;
+	optional WAWebProtobufsAICommon.WasaPairingConfirm wasaPairingConfirm = 45;
 }
 
 message CloudAPIThreadControlNotification {
@@ -2124,6 +2133,7 @@ message Message {
 	optional VideoMessage instantVideoMessage = 140;
 	optional PaymentDetailsMessage paymentDetailsMessage = 141;
 	optional FutureProofMessage audioStickerPackMessage = 142;
+	optional UpiQrImageMessage upiQrImageMessage = 143;
 }
 
 message AlbumMessage {
@@ -2453,6 +2463,11 @@ message LiveLocationMessage {
 	optional ContextInfo contextInfo = 17;
 }
 
+message UpiQrImageMessage {
+	optional ImageMessage imageMessage = 1;
+	optional bool isPaymentRequest = 2;
+}
+
 message SplitPaymentUpdateMessage {
 	optional string splitID = 1;
 	optional string participantJID = 2;
@@ -2649,6 +2664,13 @@ message Chat {
 }
 
 message Call {
+	message ServiceCallContext {
+		optional uint32 version = 1;
+		optional string businessLid = 2;
+		optional string callerDeviceJID = 3;
+		optional string nativeCallID = 4;
+	}
+
 	message ReasonForCalling {
 		optional string callID = 1;
 		optional uint32 revision = 2;
@@ -2668,6 +2690,7 @@ message Call {
 	optional uint32 callEntryPoint = 11;
 	optional string callReason = 12;
 	optional ReasonForCalling reasonForCalling = 13;
+	optional ServiceCallContext serviceCallContext = 14;
 }
 
 message AudioMessage {

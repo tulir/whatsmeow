@@ -2,6 +2,8 @@ syntax = "proto2";
 package WAWebProtobufsWa6;
 option go_package = "go.mau.fi/whatsmeow/proto/waWa6";
 
+import "waCert/WAWebProtobufsCert.proto";
+
 message HandshakeMessage {
 	enum HandshakePqMode {
 		HANDSHAKE_PQ_MODE_UNKNOWN = 0;
@@ -44,6 +46,7 @@ message HandshakeMessage {
 		optional bool simulateXxkemFs = 8;
 		optional HandshakePqMode pqMode = 9;
 		optional bytes extendedEphemeral = 10;
+		optional WAWebProtobufsCert.CertChain.NoiseCertificate.Details.CertificateProfile serverAuthProfile = 12;
 	}
 
 	optional ClientHello clientHello = 2;

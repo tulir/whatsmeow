@@ -100,6 +100,8 @@ message UserDataAccessProvisioningResponse {
 
 	Status status = 1;
 	AgentStateRootProvisioningResponse agentStateRootEnrollment = 2;
+	UserDataIndexStatusResponse indexStatus = 3;
+	UserDataDeletionResponse deletion = 4;
 }
 
 message AgentStateRootProvisioningResponse {
@@ -117,6 +119,43 @@ message AgentStateRootProvisioningResponse {
 	Status status = 1;
 }
 
+message UserDataDeletionResponse {
+	enum Status {
+		STATUS_UNKNOWN = 0;
+		DELETED = 1;
+		INVALID = 2;
+		RETRY = 3;
+		REFUSED = 4;
+		AUTH_REQUIRED = 5;
+	}
+
+	message Step {
+		enum Outcome {
+			OUTCOME_UNKNOWN = 0;
+			DONE = 1;
+			NOTHING_TO_DELETE = 2;
+			FAILED = 3;
+			NOT_RUN = 4;
+		}
+
+		enum Kind {
+			KIND_UNKNOWN = 0;
+			INDEXING_LIST = 1;
+			INDEX_STORE = 2;
+			METADATA_STORE = 3;
+			KG_STORE = 4;
+			GAIA_RECORD = 5;
+			STORAGE_KEYS = 6;
+		}
+
+		Kind kind = 1;
+		Outcome outcome = 2;
+	}
+
+	Status status = 1;
+	repeated Step steps = 2;
+}
+
 message MetadataSnapshotResponse {
 	enum Status {
 		STATUS_UNKNOWN = 0;
@@ -126,6 +165,46 @@ message MetadataSnapshotResponse {
 	}
 
 	Status status = 1;
+}
+
+message UserDataIndexStatusResponse {
+	enum LabyrinthRead {
+		LABYRINTH_READ_UNKNOWN = 0;
+		READ_OK = 1;
+		READ_REFUSED = 2;
+		READ_FAILED = 3;
+		NO_READ_BUNDLE = 4;
+	}
+
+	enum Status {
+		STATUS_UNKNOWN = 0;
+		OK = 1;
+		REFUSED = 2;
+		INVALID = 3;
+		RETRY = 4;
+		AUTH_REQUIRED = 5;
+	}
+
+	Status status = 1;
+	int64 nowMS = 2;
+	bool indexExists = 3;
+	int64 indexStartedMS = 5;
+	int64 messagesIndexed = 6;
+	int64 newestMessageMS = 7;
+	int64 oldestMessageMS = 8;
+	int32 chatsTotal = 9;
+	int32 chatsComplete = 10;
+	int32 chatsAtOldest = 11;
+	int32 chatsBackfilling = 12;
+	int32 chatsNotStarted = 13;
+	int32 chatsStopped = 14;
+	int32 chatsWithGap = 15;
+	int32 chatsNewerUnread = 16;
+	int32 chatsOlderUnread = 17;
+	int64 backfillPausedAt = 19;
+	bool inIndexingList = 24;
+	int64 nextPassAtMS = 25;
+	LabyrinthRead labyrinthRead = 27;
 }
 
 message TEEMessage {
@@ -352,6 +431,7 @@ message TEELabyrinthReadBundle {
 	repeated EpochRoot epochs = 4;
 	bytes orfClientKey = 5;
 	uint64 waCanonicalUserFbid = 6;
+	bytes initialEpochRootKey = 7;
 }
 
 message TEELabyrinthContext {
@@ -387,6 +467,8 @@ message UserDataAccessProvisioningRequest {
 	bytes userRootKey = 3;
 	IdentityToken identityToken = 4;
 	AgentStateRootProvisioningRequest agentStateRootEnrollment = 5;
+	UserDataIndexStatusRequest indexStatus = 7;
+	UserDataDeletionRequest deletion = 8;
 }
 
 message AgentStateRootProvisioningRequest {
@@ -394,9 +476,18 @@ message AgentStateRootProvisioningRequest {
 	IdentityToken identityToken = 2;
 }
 
+message UserDataDeletionRequest {
+}
+
 message MetadataSnapshotRequest {
 	bytes historySync = 1;
 	string userJID = 2;
+}
+
+message UserDataIndexStatusRequest {
+	string userJID = 1;
+	bytes graphqlAccessToken = 2;
+	uint64 backupDeviceID = 3;
 }
 
 message TEERequest {
@@ -947,6 +1038,7 @@ message IdentityToken {
 message TEEFetchPrekeyBundleRequest {
 	IdentityToken identityToken = 1;
 	string identifier = 2;
+	bool pqSupport = 3;
 }
 
 message TEEFetchPrekeyBundleResponse {
@@ -958,4 +1050,7 @@ message TEEFetchPrekeyBundleResponse {
 	uint32 deviceID = 6;
 	string identifier = 7;
 	TEEResponseStatus status = 8;
+	bytes kyberPrekeyPublic = 9;
+	bytes kyberPrekeySignature = 10;
+	uint32 kyberPrekeyID = 11;
 }

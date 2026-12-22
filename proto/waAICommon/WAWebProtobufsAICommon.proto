@@ -90,6 +90,18 @@ enum SessionTransparencyType {
 	NY_AI_SAFETY_DISCLAIMER = 1;
 }
 
+enum WasaPairingSuite {
+	WASA_PAIRING_SUITE_UNSPECIFIED = 0;
+	WASA_PAIRING_SUITE_X25519 = 1;
+	WASA_PAIRING_SUITE_P384 = 2;
+	WASA_PAIRING_SUITE_MLKEM_768 = 3;
+	WASA_PAIRING_SUITE_MLKEM_1024 = 4;
+	WASA_PAIRING_SUITE_XWING_MLKEM768_X25519 = 5;
+	WASA_PAIRING_SUITE_MLKEM1024_P384 = 6;
+	WASA_PAIRING_SUITE_MLKEM768_P384 = 7;
+	WASA_PAIRING_SUITE_MLKEM1024_X25519 = 8;
+}
+
 message BotPluginMetadata {
 	enum PluginType {
 		UNKNOWN_PLUGIN = 0;
@@ -374,6 +386,9 @@ message BotCapabilityMetadata {
 		RICH_RESPONSE_SIDE_BY_SIDE_PARALLEL_STREAMING = 97;
 		AI_MUSE_WALLET_SETUP_UR_ENABLED = 98;
 		AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED = 99;
+		AI_MUSE_CONNECTOR_RECONNECT_CARD_ENABLED = 100;
+		HATCH_SECURE_CREDENTIAL_PROVIDERS_ENABLED = 101;
+		AI_MUSE_WALLET_CHECKOUT_APPROVAL_ENABLED = 102;
 	}
 
 	repeated BotCapabilityType capabilities = 1;
@@ -480,6 +495,64 @@ message AIThreadInfo {
 
 	optional AIThreadServerInfo serverInfo = 1;
 	optional AIThreadClientInfo clientInfo = 2;
+}
+
+message BotMetadata {
+	enum StreamPhase {
+		UNSPECIFIED = 0;
+		FIRST = 1;
+		INNER = 2;
+		LAST = 3;
+	}
+
+	optional string personaID = 2;
+	optional BotPluginMetadata pluginMetadata = 3;
+	optional BotSuggestedPromptMetadata suggestedPromptMetadata = 4;
+	optional string invokerJID = 5;
+	optional BotSessionMetadata sessionMetadata = 6;
+	optional BotMemuMetadata memuMetadata = 7;
+	optional string timezone = 8;
+	optional BotReminderMetadata reminderMetadata = 9;
+	optional BotModelMetadata modelMetadata = 10;
+	optional string messageDisclaimerText = 11;
+	optional BotProgressIndicatorMetadata progressIndicatorMetadata = 12;
+	optional BotCapabilityMetadata capabilityMetadata = 13;
+	optional BotImagineMetadata imagineMetadata = 14;
+	optional BotMemoryMetadata memoryMetadata = 15;
+	optional BotRenderingMetadata renderingMetadata = 16;
+	optional BotMetricsMetadata botMetricsMetadata = 17;
+	optional BotLinkedAccountsMetadata botLinkedAccountsMetadata = 18;
+	optional BotSourcesMetadata richResponseSourcesMetadata = 19;
+	optional bytes aiConversationContext = 20;
+	optional BotPromotionMessageMetadata botPromotionMessageMetadata = 21;
+	optional BotModeSelectionMetadata botModeSelectionMetadata = 22;
+	optional BotQuotaMetadata botQuotaMetadata = 23;
+	optional BotAgeCollectionMetadata botAgeCollectionMetadata = 24;
+	optional string conversationStarterPromptID = 25;
+	optional string botResponseID = 26;
+	optional BotSignatureVerificationMetadata verificationMetadata = 27;
+	optional BotUnifiedResponseMutation unifiedResponseMutation = 28;
+	optional BotMessageOriginMetadata botMessageOriginMetadata = 29;
+	optional InThreadSurveyMetadata inThreadSurveyMetadata = 30;
+	optional AIThreadInfo botThreadInfo = 31;
+	optional AIRegenerateMetadata regenerateMetadata = 32;
+	optional SessionTransparencyMetadata sessionTransparencyMetadata = 33;
+	optional BotDocumentMessageMetadata botDocumentMessageMetadata = 34;
+	optional BotGroupMetadata botGroupMetadata = 35;
+	optional BotRenderingConfigMetadata botRenderingConfigMetadata = 36;
+	optional BotInfrastructureDiagnostics botInfrastructureDiagnostics = 37;
+	optional AIMediaCollectionMetadata aiMediaCollectionMetadata = 38;
+	optional BotCommandMetadata commandMetadata = 39;
+	optional BotResolvedToolCallMetadata resolvedToolCallMetadata = 40;
+	optional AISubscriptionUpsellMetadata subscriptionUpsellMetadata = 41;
+	optional BotPttPromptMetadata pttPromptMetadata = 42;
+	optional BotHistoryShareMetadata botHistoryShareMetadata = 43;
+	optional bool responseStoppedByUser = 44;
+	optional BotInterjectionMetadata interjectionMetadata = 45;
+	optional BotResponsePartMetadata responsePartMetadata = 46;
+	optional BotPromptTemplateMetadata promptTemplateMetadata = 47;
+	optional StreamPhase streamPhase = 48;
+	optional bytes internalMetadata = 999;
 }
 
 message BotFeedbackMessage {
@@ -819,56 +892,6 @@ message BotPromptTemplateMetadata {
 	optional string promptKey = 1;
 }
 
-message BotMetadata {
-	optional string personaID = 2;
-	optional BotPluginMetadata pluginMetadata = 3;
-	optional BotSuggestedPromptMetadata suggestedPromptMetadata = 4;
-	optional string invokerJID = 5;
-	optional BotSessionMetadata sessionMetadata = 6;
-	optional BotMemuMetadata memuMetadata = 7;
-	optional string timezone = 8;
-	optional BotReminderMetadata reminderMetadata = 9;
-	optional BotModelMetadata modelMetadata = 10;
-	optional string messageDisclaimerText = 11;
-	optional BotProgressIndicatorMetadata progressIndicatorMetadata = 12;
-	optional BotCapabilityMetadata capabilityMetadata = 13;
-	optional BotImagineMetadata imagineMetadata = 14;
-	optional BotMemoryMetadata memoryMetadata = 15;
-	optional BotRenderingMetadata renderingMetadata = 16;
-	optional BotMetricsMetadata botMetricsMetadata = 17;
-	optional BotLinkedAccountsMetadata botLinkedAccountsMetadata = 18;
-	optional BotSourcesMetadata richResponseSourcesMetadata = 19;
-	optional bytes aiConversationContext = 20;
-	optional BotPromotionMessageMetadata botPromotionMessageMetadata = 21;
-	optional BotModeSelectionMetadata botModeSelectionMetadata = 22;
-	optional BotQuotaMetadata botQuotaMetadata = 23;
-	optional BotAgeCollectionMetadata botAgeCollectionMetadata = 24;
-	optional string conversationStarterPromptID = 25;
-	optional string botResponseID = 26;
-	optional BotSignatureVerificationMetadata verificationMetadata = 27;
-	optional BotUnifiedResponseMutation unifiedResponseMutation = 28;
-	optional BotMessageOriginMetadata botMessageOriginMetadata = 29;
-	optional InThreadSurveyMetadata inThreadSurveyMetadata = 30;
-	optional AIThreadInfo botThreadInfo = 31;
-	optional AIRegenerateMetadata regenerateMetadata = 32;
-	optional SessionTransparencyMetadata sessionTransparencyMetadata = 33;
-	optional BotDocumentMessageMetadata botDocumentMessageMetadata = 34;
-	optional BotGroupMetadata botGroupMetadata = 35;
-	optional BotRenderingConfigMetadata botRenderingConfigMetadata = 36;
-	optional BotInfrastructureDiagnostics botInfrastructureDiagnostics = 37;
-	optional AIMediaCollectionMetadata aiMediaCollectionMetadata = 38;
-	optional BotCommandMetadata commandMetadata = 39;
-	optional BotResolvedToolCallMetadata resolvedToolCallMetadata = 40;
-	optional AISubscriptionUpsellMetadata subscriptionUpsellMetadata = 41;
-	optional BotPttPromptMetadata pttPromptMetadata = 42;
-	optional BotHistoryShareMetadata botHistoryShareMetadata = 43;
-	optional bool responseStoppedByUser = 44;
-	optional BotInterjectionMetadata interjectionMetadata = 45;
-	optional BotResponsePartMetadata responsePartMetadata = 46;
-	optional BotPromptTemplateMetadata promptTemplateMetadata = 47;
-	optional bytes internalMetadata = 999;
-}
-
 message AISubscriptionUpsellMetadata {
 	optional AISubscriptionRequestType requestType = 1;
 }
@@ -921,9 +944,31 @@ message BotAgentMetadata {
 	optional BotAgentDeepLinkMetadata deepLinkMetadata = 1;
 }
 
+message WasaPairingSuiteOffer {
+	optional WasaPairingSuite suite = 1;
+	optional bytes classicalPublicKey = 2;
+	optional bytes pqPublicKey = 3;
+	optional bytes pqKeyHash = 4;
+}
+
+message WasaPairingOffer {
+	optional uint32 version = 1;
+	optional string pairingRoutingToken = 2;
+	repeated WasaPairingSuiteOffer suites = 3;
+}
+
+message WasaPairingConfirm {
+	optional WasaPairingSuite pairingSuite = 1;
+	optional string pairingRoutingToken = 2;
+	optional bytes offerDigest = 3;
+	optional bytes confirmTag = 4;
+}
+
 message BotAgentDeepLinkMetadata {
 	optional string token = 1;
 	optional bytes clientPublicKey = 2;
+	optional bytes pqPairingCiphertext = 5;
+	optional WasaPairingSuite pairingSuite = 6;
 }
 
 message AIProvenance {
