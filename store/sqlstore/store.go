@@ -973,7 +973,9 @@ const (
 	deleteNCTSaltQuery = `DELETE FROM whatsmeow_nct_salt WHERE our_jid=$1`
 )
 
-func (s *SQLStore) PutPrivacyTokens(ctx context.Context, tokens ...store.PrivacyToken) error {
+const privacyTokenBatchSize = 200
+
+func (s *SQLStore) putPrivacyTokensBatch(ctx context.Context, tokens []store.PrivacyToken) error {
 	args := make([]any, 1+len(tokens)*4)
 	placeholders := make([]string, len(tokens))
 	args[0] = s.JID
@@ -991,6 +993,40 @@ func (s *SQLStore) PutPrivacyTokens(ctx context.Context, tokens ...store.Privacy
 	query := strings.ReplaceAll(putPrivacyTokens, "($1, $2, $3, $4, $5)", strings.Join(placeholders, ","))
 	_, err := s.db.Exec(ctx, query, args...)
 	return err
+}
+
+func (s *SQLStore) PutPrivacyTokens(ctx context.Context, tokens ...store.PrivacyToken) error {
+	if len(tokens) == 0 {
+		return nil
+	}
+	deduped := make([]store.PrivacyToken, 0, len(tokens))
+	indexByUser := make(map[string]int, len(tokens))
+	for _, token := range tokens {
+		userKey := token.User.ToNonAD().String()
+		if existingIdx, ok := indexByUser[userKey]; ok {
+			existing := deduped[existingIdx]
+			if !token.Timestamp.Before(existing.Timestamp) {
+				if token.SenderTimestamp.IsZero() && !existing.SenderTimestamp.IsZero() {
+					token.SenderTimestamp = existing.SenderTimestamp
+				}
+				deduped[existingIdx] = token
+			}
+			continue
+		}
+		indexByUser[userKey] = len(deduped)
+		deduped = append(deduped, token)
+	}
+	if len(deduped) <= privacyTokenBatchSize {
+		return s.putPrivacyTokensBatch(ctx, deduped)
+	}
+	return s.db.DoTxn(ctx, nil, func(ctx context.Context) error {
+		for batch := range slices.Chunk(deduped, privacyTokenBatchSize) {
+			if err := s.putPrivacyTokensBatch(ctx, batch); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (s *SQLStore) GetPrivacyToken(ctx context.Context, user types.JID) (*store.PrivacyToken, error) {
