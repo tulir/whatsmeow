@@ -65,12 +65,10 @@ func generateCompanionEphemeralKey() (ephemeralKeyPair *keys.KeyPair, ephemeralK
 	encodedLinkingCode = linkingBase32.EncodeToString(linkingCode)
 	linkCodeKey := pbkdf2.Key([]byte(encodedLinkingCode), salt, 2<<16, 32, sha256.New)
 	linkCipherBlock, _ := aes.NewCipher(linkCodeKey)
-	encryptedPubkey := ephemeralKeyPair.Pub[:]
-	cipher.NewCTR(linkCipherBlock, iv).XORKeyStream(encryptedPubkey, encryptedPubkey)
 	ephemeralKey = make([]byte, 80)
 	copy(ephemeralKey[0:32], salt)
 	copy(ephemeralKey[32:48], iv)
-	copy(ephemeralKey[48:80], encryptedPubkey)
+	cipher.NewCTR(linkCipherBlock, iv).XORKeyStream(ephemeralKey[48:80], ephemeralKeyPair.Pub[:])
 	return
 }
 
@@ -228,7 +226,7 @@ func (cli *Client) handleCodePairNotification(ctx context.Context, parentNode *w
 	if err != nil {
 		return fmt.Errorf("failed to compute identity shared key: %w", err)
 	}
-	advSecretInput := append(append(ephemeralSharedSecret, identitySharedKey...), advSecretRandom...)
+	advSecretInput := concatBytes(ephemeralSharedSecret, identitySharedKey, advSecretRandom)
 	advSecret := hkdfutil.SHA256(advSecretInput, nil, []byte("adv_secret"), 32)
 	cli.Store.AdvSecretKey = advSecret
 

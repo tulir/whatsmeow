@@ -131,7 +131,7 @@ func (cli *Client) makeQRData(ref []byte, clientType PairClientType) string {
 
 func (cli *Client) handlePairSuccess(ctx context.Context, node *waBinary.Node) {
 	cli.serverTimeOffset.Store(int64(node.AttrGetter().UnixTime("t").Sub(time.Now().Round(time.Second))))
-	id := node.Attrs["id"].(string)
+	id, _ := node.Attrs["id"].(string)
 	pairSuccess := node.GetChildByTag("pair-success")
 
 	deviceIdentityBytes, _ := pairSuccess.GetChildByTag("device-identity").Content.([]byte)
