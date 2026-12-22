@@ -871,9 +871,24 @@ func (cli *Client) getFBIDDevices(ctx context.Context, jids []types.JID) ([]type
 type UsyncQueryExtras struct {
 	BotListInfo         []types.BotListInfo
 	IncludePrivacyToken bool
+	// Username queries a username instead of the given JIDs. Pass a single empty JID with it.
+	Username    string
+	UsernameKey string
 }
 
 func (cli *Client) usync(ctx context.Context, jids []types.JID, mode, context string, query []waBinary.Node, extra ...UsyncQueryExtras) (*waBinary.Node, error) {
+	resp, err := cli.usyncResponse(ctx, jids, mode, context, query, extra...)
+	if err != nil {
+		return nil, err
+	} else if list, ok := resp.GetOptionalChildByTag("list"); !ok {
+		return nil, &ElementMissingError{Tag: "list", In: "response to usync query"}
+	} else {
+		return &list, nil
+	}
+}
+
+// usyncResponse sends a usync query and returns the whole <usync> response node.
+func (cli *Client) usyncResponse(ctx context.Context, jids []types.JID, mode, context string, query []waBinary.Node, extra ...UsyncQueryExtras) (*waBinary.Node, error) {
 	if cli == nil {
 		return nil, ErrClientIsNil
 	}
@@ -887,6 +902,14 @@ func (cli *Client) usync(ctx context.Context, jids []types.JID, mode, context st
 	userList := make([]waBinary.Node, len(jids))
 	for i, jid := range jids {
 		userList[i].Tag = "user"
+		if extras.Username != "" {
+			attrs := waBinary.Attrs{"username": extras.Username}
+			if extras.UsernameKey != "" {
+				attrs["pin"] = extras.UsernameKey
+			}
+			userList[i].Content = []waBinary.Node{{Tag: "contact", Attrs: attrs}}
+			continue
+		}
 		jid = jid.ToNonAD()
 
 		switch jid.Server {
@@ -949,10 +972,10 @@ func (cli *Client) usync(ctx context.Context, jids []types.JID, mode, context st
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to send usync query: %w", err)
-	} else if list, ok := resp.GetOptionalChildByTag("usync", "list"); !ok {
-		return nil, &ElementMissingError{Tag: "list", In: "response to usync query"}
+	} else if usync, ok := resp.GetOptionalChildByTag("usync"); !ok {
+		return nil, &ElementMissingError{Tag: "usync", In: "response to usync query"}
 	} else {
-		return &list, err
+		return &usync, nil
 	}
 }
 
