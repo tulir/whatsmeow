@@ -213,7 +213,7 @@ func (cli *Client) filterContacts(mutations []appstate.Mutation) ([]appstate.Mut
 	filteredMutations := mutations[:0]
 	contacts := make([]store.ContactEntry, 0, len(mutations))
 	for _, mutation := range mutations {
-		if mutation.Index[0] == "contact" && len(mutation.Index) > 1 {
+		if len(mutation.Index) > 1 && mutation.Index[0] == appstate.IndexContact {
 			jid, _ := types.ParseJID(mutation.Index[1])
 			act := mutation.Action.GetContactAction()
 			contacts = append(contacts, store.ContactEntry{
@@ -246,6 +246,10 @@ func (cli *Client) dispatchAppState(ctx context.Context, name appstate.WAPatchNa
 		logEvt.Any("action", mutation.Action)
 	}
 	logEvt.Msg("Received app state mutation")
+
+	if len(mutation.Index) == 0 {
+		return
+	}
 
 	if len(mutation.Index) == 1 && mutation.Index[0] == appstate.IndexNCTSaltSync {
 		var err error
@@ -399,6 +403,9 @@ func (cli *Client) dispatchAppState(ctx context.Context, name appstate.WAPatchNa
 			FromFullSync: fullSync,
 		}
 	case appstate.IndexLabelEdit:
+		if len(mutation.Index) < 2 {
+			return
+		}
 		act := mutation.Action.GetLabelEditAction()
 		eventToDispatch = &events.LabelEdit{
 			Timestamp:    ts,
