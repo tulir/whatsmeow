@@ -990,14 +990,6 @@ func (cli *Client) handleProtocolMessage(ctx context.Context, info *types.Messag
 		go cli.handleAppStateSyncKeyShare(context.WithoutCancel(ctx), protoMsg.AppStateSyncKeyShare)
 	}
 
-	if info.Category == "peer" {
-		go func() {
-			err := cli.SendProtocolMessageReceipt(ctx, info.ID, types.ReceiptTypePeerMsg)
-			if err != nil {
-				cli.Log.Warnf("Failed to send acknowledgement for protocol message %s: %v", info.ID, err)
-			}
-		}()
-	}
 	return
 }
 

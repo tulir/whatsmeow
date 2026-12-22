@@ -282,16 +282,21 @@ func buildBaseReceipt(id string, node *waBinary.Node) waBinary.Attrs {
 	return attrs
 }
 
-func (cli *Client) sendMessageReceipt(ctx context.Context, info *types.MessageInfo, node *waBinary.Node) {
+func buildMessageReceiptAttrs(info *types.MessageInfo, node *waBinary.Node, sendActiveReceipts bool) waBinary.Attrs {
 	attrs := buildBaseReceipt(info.ID, node)
 	if info.IsFromMe {
 		attrs["type"] = string(types.ReceiptTypeSender)
-		if info.Type == "peer_msg" {
+		if info.Category == "peer" || info.Type == "peer_msg" {
 			attrs["type"] = string(types.ReceiptTypePeerMsg)
 		}
-	} else if cli.sendActiveReceipts.Load() == 0 {
+	} else if !sendActiveReceipts {
 		attrs["type"] = string(types.ReceiptTypeInactive)
 	}
+	return attrs
+}
+
+func (cli *Client) sendMessageReceipt(ctx context.Context, info *types.MessageInfo, node *waBinary.Node) {
+	attrs := buildMessageReceiptAttrs(info, node, cli.sendActiveReceipts.Load() != 0)
 	err := cli.sendNode(ctx, waBinary.Node{
 		Tag:   "receipt",
 		Attrs: attrs,
