@@ -283,8 +283,9 @@ func (cli *Client) handleBlocklist(ctx context.Context, node *waBinary.Node) {
 	for _, child := range node.GetChildren() {
 		ag := child.AttrGetter()
 		change := events.BlocklistChange{
-			JID:    ag.JID("jid"),
-			Action: events.BlocklistChangeAction(ag.String("action")),
+			JID:      ag.JID("jid"),
+			Username: ag.OptionalString("username"),
+			Action:   events.BlocklistChangeAction(ag.String("action")),
 		}
 		if !ag.OK() {
 			cli.Log.Warnf("Unexpected data in blocklist event child %s: %v", &child, ag.Error())

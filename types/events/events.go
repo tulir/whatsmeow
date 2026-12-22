@@ -662,8 +662,9 @@ const (
 )
 
 type BlocklistChange struct {
-	JID    types.JID
-	Action BlocklistChangeAction
+	JID      types.JID
+	Username string
+	Action   BlocklistChangeAction
 }
 
 type MexNotificationData struct {

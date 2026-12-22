@@ -8,6 +8,7 @@ package whatsmeow
 
 import (
 	"bytes"
+	"cmp"
 	"compress/zlib"
 	"context"
 	"crypto/sha256"
@@ -91,6 +92,7 @@ func (cli *Client) parseMessageSource(node *waBinary.Node, requireParticipant bo
 		if source.SenderAlt.IsEmpty() && source.AddressingMode != types.AddressingModeLID {
 			source.SenderAlt = ag.OptionalJIDOrEmpty("participant_lid")
 		}
+		source.SenderUsername = ag.OptionalString("participant_username")
 		if source.Sender.User == clientID.User || source.Sender.User == clientLID.User {
 			source.IsFromMe = true
 		}
@@ -108,13 +110,15 @@ func (cli *Client) parseMessageSource(node *waBinary.Node, requireParticipant bo
 					mainJID := cag.JID("jid")
 					if mainJID.Server == types.HiddenUserServer {
 						source.BroadcastRecipients = append(source.BroadcastRecipients, types.BroadcastRecipient{
-							LID: mainJID,
-							PN:  cag.OptionalJIDOrEmpty("peer_recipient_pn"),
+							LID:      mainJID,
+							PN:       cag.OptionalJIDOrEmpty("peer_recipient_pn"),
+							Username: cag.OptionalString("peer_recipient_username"),
 						})
 					} else {
 						source.BroadcastRecipients = append(source.BroadcastRecipients, types.BroadcastRecipient{
-							LID: cag.OptionalJIDOrEmpty("peer_recipient_lid"),
-							PN:  mainJID,
+							LID:      cag.OptionalJIDOrEmpty("peer_recipient_lid"),
+							PN:       mainJID,
+							Username: cag.OptionalString("peer_recipient_username"),
 						})
 					}
 				}
@@ -143,6 +147,7 @@ func (cli *Client) parseMessageSource(node *waBinary.Node, requireParticipant bo
 		} else {
 			source.RecipientAlt = ag.OptionalJIDOrEmpty("peer_recipient_lid")
 		}
+		source.RecipientUsername = cmp.Or(ag.OptionalString("peer_recipient_username"), ag.OptionalString("recipient_username"))
 	} else if from.IsBot() {
 		source.Sender = from
 		meta := node.GetChildByTag("meta")
@@ -166,6 +171,7 @@ func (cli *Client) parseMessageSource(node *waBinary.Node, requireParticipant bo
 		} else {
 			source.SenderAlt = ag.OptionalJIDOrEmpty("sender_lid")
 		}
+		source.SenderUsername = ag.OptionalString("username")
 	}
 	if !source.SenderAlt.IsEmpty() && source.SenderAlt.Device == 0 {
 		source.SenderAlt.Device = source.Sender.Device

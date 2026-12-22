@@ -217,6 +217,7 @@ func (cli *Client) IsOnWhatsApp(ctx context.Context, phones []string) ([]types.I
 		info.IsIn = contactNode.AttrGetter().String("type") == "in"
 		contactQuery, _ := contactNode.Content.([]byte)
 		info.Query = strings.TrimSuffix(string(contactQuery), querySuffix)
+		info.Username = parseUsyncUsername(child)
 		output = append(output, info)
 	}
 	if len(lidEntries) > 0 {
@@ -228,7 +229,17 @@ func (cli *Client) IsOnWhatsApp(ctx context.Context, phones []string) ([]types.I
 	return output, nil
 }
 
-// GetUserInfo gets basic user info (avatar, status, verified business name, device list).
+// parseUsyncUsername reads the username from a usync <user> node, either from the <username>
+// protocol node or from the username attribute of the <contact> node.
+func parseUsyncUsername(user waBinary.Node) string {
+	if username, ok := user.GetChildByTag("username").Content.([]byte); ok && len(username) > 0 {
+		return string(username)
+	}
+	contact := user.GetChildByTag("contact")
+	return contact.AttrGetter().OptionalString("username")
+}
+
+// GetUserInfo gets basic user info (avatar, status, verified business name, device list, username).
 func (cli *Client) GetUserInfo(ctx context.Context, jids []types.JID) (map[types.JID]types.UserInfo, error) {
 	list, err := cli.usync(ctx, jids, "full", "background", []waBinary.Node{
 		{Tag: "business", Content: []waBinary.Node{{Tag: "verified_name"}}},
@@ -236,6 +247,7 @@ func (cli *Client) GetUserInfo(ctx context.Context, jids []types.JID) (map[types
 		{Tag: "picture"},
 		{Tag: "devices", Attrs: waBinary.Attrs{"version": "2"}},
 		{Tag: "lid"},
+		{Tag: "username"},
 	}, UsyncQueryExtras{
 		IncludePrivacyToken: true,
 	})
@@ -257,6 +269,7 @@ func (cli *Client) GetUserInfo(ctx context.Context, jids []types.JID) (map[types
 		status, _ := child.GetChildByTag("status").Content.([]byte)
 		info.Status = string(status)
 		info.PictureID, _ = child.GetChildByTag("picture").Attrs["id"].(string)
+		info.Username = parseUsyncUsername(child)
 		info.Devices = parseDeviceList(jid, child.GetChildByTag("devices"))
 
 		lidTag := child.GetChildByTag("lid")
@@ -971,9 +984,10 @@ func (cli *Client) parseBlocklist(node *waBinary.Node) (*types.Blocklist, []stor
 		}
 
 		item := types.BlocklistItem{
-			LID:    blockedJID,
-			PN:     ag.OptionalJIDOrEmpty("pn_jid"),
-			Active: ag.OptionalBool("active"),
+			LID:      blockedJID,
+			PN:       ag.OptionalJIDOrEmpty("pn_jid"),
+			Username: ag.OptionalString("username"),
+			Active:   ag.OptionalBool("active"),
 		}
 		output.Items = append(output.Items, item)
 		if item.Active && item.LID.Server == types.HiddenUserServer && item.PN.Server == types.DefaultUserServer {
