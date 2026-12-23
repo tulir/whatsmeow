@@ -56,8 +56,9 @@ type wrappedEventHandler struct {
 }
 
 type deviceCache struct {
-	devices []types.JID
-	dhash   string
+	devices  []types.JID
+	dhash    string
+	lastSync time.Time
 }
 
 // Client contains everything necessary to connect to and interact with the WhatsApp web API.

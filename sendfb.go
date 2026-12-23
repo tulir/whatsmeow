@@ -206,10 +206,13 @@ func (cli *Client) SendFBMessage(
 		cli.Log.Warnf("Server returned different participant list hash when sending to %s. Some devices may not have received the message.", to)
 		switch to.Server {
 		case types.GroupServer:
-			// TODO also invalidate device list caches
 			cli.groupCacheLock.Lock()
+			groupMeta := cli.groupCache[to]
 			delete(cli.groupCache, to)
 			cli.groupCacheLock.Unlock()
+			if groupMeta != nil {
+				cli.invalidateUserDevicesCache(groupMeta.Members)
+			}
 		case types.DefaultUserServer, types.MessengerServer:
 			cli.userDevicesCacheLock.Lock()
 			delete(cli.userDevicesCache, to)
