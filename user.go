@@ -332,38 +332,55 @@ func (cli *Client) GetBotProfiles(ctx context.Context, botInfo []types.BotListIn
 		return nil, err
 	}
 
+	return parseBotProfiles(list), nil
+}
+
+func parseBotProfiles(list *waBinary.Node) []types.BotProfileInfo {
+	if list == nil {
+		return nil
+	}
 	var profiles []types.BotProfileInfo
 	for _, user := range list.GetChildren() {
-		jid := user.AttrGetter().JID("jid")
-		bot := user.GetChildByTag("bot")
-		profile := bot.GetChildByTag("profile")
-		name := string(profile.GetChildByTag("name").Content.([]byte))
-		attributes := string(profile.GetChildByTag("attributes").Content.([]byte))
-		description := string(profile.GetChildByTag("description").Content.([]byte))
-		category := string(profile.GetChildByTag("category").Content.([]byte))
+		jid, jidOK := user.Attrs["jid"].(types.JID)
+		if user.Tag != "user" || !jidOK || jid.IsEmpty() {
+			continue
+		}
+		profile, ok := user.GetOptionalChildByTag("bot", "profile")
+		if !ok {
+			continue
+		}
+		name := getStringChild(profile, "name")
+		attributes := getStringChild(profile, "attributes")
+		description := getStringChild(profile, "description")
+		category := getStringChild(profile, "category")
 		_, isDefault := profile.GetOptionalChildByTag("default")
-		personaID := profile.AttrGetter().String("persona_id")
-		commandsNode := profile.GetChildByTag("commands")
-		commandDescription := string(commandsNode.GetChildByTag("description").Content.([]byte))
+		personaID := profile.AttrGetter().OptionalString("persona_id")
+
+		var commandDescription string
 		var commands []types.BotProfileCommand
-		for _, commandNode := range commandsNode.GetChildrenByTag("command") {
-			commands = append(commands, types.BotProfileCommand{
-				Name:        string(commandNode.GetChildByTag("name").Content.([]byte)),
-				Description: string(commandNode.GetChildByTag("description").Content.([]byte)),
-			})
+		if commandsNode, ok := profile.GetOptionalChildByTag("commands"); ok {
+			commandDescription = getStringChild(commandsNode, "description")
+			for _, commandNode := range commandsNode.GetChildrenByTag("command") {
+				commands = append(commands, types.BotProfileCommand{
+					Name:        getStringChild(commandNode, "name"),
+					Description: getStringChild(commandNode, "description"),
+				})
+			}
 		}
 
-		promptsNode := profile.GetChildByTag("prompts")
 		var prompts []string
-		for _, promptNode := range promptsNode.GetChildrenByTag("prompt") {
-			prompts = append(
-				prompts,
-				fmt.Sprintf(
-					"%s %s",
-					string(promptNode.GetChildByTag("emoji").Content.([]byte)),
-					string(promptNode.GetChildByTag("text").Content.([]byte)),
-				),
-			)
+		if promptsNode, ok := profile.GetOptionalChildByTag("prompts"); ok {
+			for _, promptNode := range promptsNode.GetChildrenByTag("prompt") {
+				emoji := getStringChild(promptNode, "emoji")
+				text := getStringChild(promptNode, "text")
+				if emoji != "" && text != "" {
+					prompts = append(prompts, fmt.Sprintf("%s %s", emoji, text))
+				} else if text != "" {
+					prompts = append(prompts, text)
+				} else if emoji != "" {
+					prompts = append(prompts, emoji)
+				}
+			}
 		}
 
 		profiles = append(profiles, types.BotProfileInfo{
@@ -379,8 +396,7 @@ func (cli *Client) GetBotProfiles(ctx context.Context, botInfo []types.BotListIn
 			CommandsDescription: commandDescription,
 		})
 	}
-
-	return profiles, nil
+	return profiles
 }
 
 func (cli *Client) parseBusinessProfile(node *waBinary.Node) (*types.BusinessProfile, error) {
