@@ -2,6 +2,7 @@ package appstate
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -309,7 +310,16 @@ func (proc *Processor) EncodePatch(ctx context.Context, keyID []byte, state Hash
 		})
 	}
 
-	warn, err := state.updateHash(mutations, func(indexMAC []byte, _ int) ([]byte, error) {
+	warn, err := state.updateHash(mutations, func(indexMAC []byte, maxIndex int) ([]byte, error) {
+		for i := maxIndex - 1; i >= 0; i-- {
+			if hmac.Equal(mutations[i].GetRecord().GetIndex().GetBlob(), indexMAC) {
+				if mutations[i].GetOperation() == waServerSync.SyncdMutation_SET {
+					value := mutations[i].GetRecord().GetValue().GetBlob()
+					return value[len(value)-32:], nil
+				}
+				return nil, nil
+			}
+		}
 		return proc.Store.AppState.GetAppStateMutationMAC(ctx, string(patchInfo.Type), indexMAC)
 	})
 	if len(warn) > 0 {
