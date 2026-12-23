@@ -127,17 +127,22 @@ func (cli *Client) handleDeviceNotification(ctx context.Context, node *waBinary.
 		cli.StoreLIDPNMapping(ctx, *fromLID, from)
 	}
 	cached, ok := cli.userDevicesCache[from]
-	if !ok {
+	var cachedLID deviceCache
+	var okLID bool
+	if fromLID != nil {
+		cachedLID, okLID = cli.userDevicesCache[*fromLID]
+	}
+	if !ok && !okLID {
 		cli.Log.Debugf("No device list cached for %s, ignoring device list notification", from)
 		return
 	}
-	var cachedLID deviceCache
-	var cachedLIDHash string
-	if fromLID != nil {
-		cachedLID = cli.userDevicesCache[*fromLID]
+	var cachedParticipantHash, cachedLIDHash string
+	if ok {
+		cachedParticipantHash = participantListHashV2(cached.devices)
+	}
+	if okLID {
 		cachedLIDHash = participantListHashV2(cachedLID.devices)
 	}
-	cachedParticipantHash := participantListHashV2(cached.devices)
 	for _, child := range node.GetChildren() {
 		cag := child.AttrGetter()
 		deviceHash := cag.String("device_hash")
@@ -147,15 +152,19 @@ func (cli *Client) handleDeviceNotification(ctx context.Context, node *waBinary.
 		changedDeviceLID := deviceChild.AttrGetter().OptionalJID("lid")
 		switch child.Tag {
 		case "add":
-			cached.devices = append(cached.devices, changedDeviceJID)
-			if changedDeviceLID != nil {
+			if ok {
+				cached.devices = append(cached.devices, changedDeviceJID)
+			}
+			if okLID && changedDeviceLID != nil {
 				cachedLID.devices = append(cachedLID.devices, *changedDeviceLID)
 			}
 		case "remove":
-			cached.devices = slices.DeleteFunc(cached.devices, func(existing types.JID) bool {
-				return existing == changedDeviceJID
-			})
-			if changedDeviceLID != nil {
+			if ok {
+				cached.devices = slices.DeleteFunc(cached.devices, func(existing types.JID) bool {
+					return existing == changedDeviceJID
+				})
+			}
+			if okLID && changedDeviceLID != nil {
 				cachedLID.devices = slices.DeleteFunc(cachedLID.devices, func(existing types.JID) bool {
 					return existing == *changedDeviceLID
 				})
@@ -163,28 +172,45 @@ func (cli *Client) handleDeviceNotification(ctx context.Context, node *waBinary.
 		case "update":
 			// Exact meaning of "update" is unknown, clear device list cache to be safe
 			cli.Log.Debugf("%s's device list updated, dropping cached devices", from)
-			delete(cli.userDevicesCache, from)
+			if ok {
+				delete(cli.userDevicesCache, from)
+				ok = false
+			}
+			if okLID {
+				delete(cli.userDevicesCache, *fromLID)
+				okLID = false
+			}
 			continue
 		default:
 			cli.Log.Debugf("Unknown device list change tag %s", child.Tag)
 			continue
 		}
-		newParticipantHash := participantListHashV2(cached.devices)
-		if newParticipantHash == deviceHash {
-			cli.Log.Debugf("%s's device list hash changed from %s to %s (%s). New hash matches", from, cachedParticipantHash, deviceHash, child.Tag)
-			cli.userDevicesCache[from] = cached
-		} else {
-			cli.Log.Warnf("%s's device list hash changed from %s to %s (%s). New hash doesn't match (%s)", from, cachedParticipantHash, deviceHash, child.Tag, newParticipantHash)
-			delete(cli.userDevicesCache, from)
-		}
-		if fromLID != nil && changedDeviceLID != nil && deviceLIDHash != "" {
-			newLIDParticipantHash := participantListHashV2(cachedLID.devices)
-			if newLIDParticipantHash == deviceLIDHash {
-				cli.Log.Debugf("%s's device list hash changed from %s to %s (%s). New hash matches", fromLID, cachedLIDHash, deviceLIDHash, child.Tag)
-				cli.userDevicesCache[*fromLID] = cachedLID
+		if ok {
+			newParticipantHash := participantListHashV2(cached.devices)
+			if newParticipantHash == deviceHash {
+				cli.Log.Debugf("%s's device list hash changed from %s to %s (%s). New hash matches", from, cachedParticipantHash, deviceHash, child.Tag)
+				cli.userDevicesCache[from] = cached
 			} else {
-				cli.Log.Warnf("%s's device list hash changed from %s to %s (%s). New hash doesn't match (%s)", fromLID, cachedLIDHash, deviceLIDHash, child.Tag, newLIDParticipantHash)
+				cli.Log.Warnf("%s's device list hash changed from %s to %s (%s). New hash doesn't match (%s)", from, cachedParticipantHash, deviceHash, child.Tag, newParticipantHash)
+				delete(cli.userDevicesCache, from)
+				ok = false
+			}
+		}
+		if okLID {
+			if changedDeviceLID != nil && deviceLIDHash != "" {
+				newLIDParticipantHash := participantListHashV2(cachedLID.devices)
+				if newLIDParticipantHash == deviceLIDHash {
+					cli.Log.Debugf("%s's device list hash changed from %s to %s (%s). New hash matches", fromLID, cachedLIDHash, deviceLIDHash, child.Tag)
+					cli.userDevicesCache[*fromLID] = cachedLID
+				} else {
+					cli.Log.Warnf("%s's device list hash changed from %s to %s (%s). New hash doesn't match (%s)", fromLID, cachedLIDHash, deviceLIDHash, child.Tag, newLIDParticipantHash)
+					delete(cli.userDevicesCache, *fromLID)
+					okLID = false
+				}
+			} else {
+				cli.Log.Debugf("%s's device list changed (%s) without LID details, dropping cached LID devices", fromLID, child.Tag)
 				delete(cli.userDevicesCache, *fromLID)
+				okLID = false
 			}
 		}
 	}

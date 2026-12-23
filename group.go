@@ -705,15 +705,36 @@ func (cli *Client) getGroupInfo(ctx context.Context, jid types.JID, lockParticip
 
 func (cli *Client) getCachedGroupData(ctx context.Context, jid types.JID) (*groupMetaCache, error) {
 	cli.groupCacheLock.Lock()
-	defer cli.groupCacheLock.Unlock()
-	if val, ok := cli.groupCache[jid]; ok {
+	val, ok := cli.groupCache[jid]
+	cli.groupCacheLock.Unlock()
+	if ok {
 		return val, nil
 	}
-	_, err := cli.getGroupInfo(ctx, jid, false)
+	info, err := cli.getGroupInfo(ctx, jid, true)
 	if err != nil {
 		return nil, err
 	}
-	return cli.groupCache[jid], nil
+	cli.groupCacheLock.Lock()
+	val = cli.groupCache[jid]
+	cli.groupCacheLock.Unlock()
+	if val == nil {
+		participants := make([]types.JID, len(info.Participants))
+		admins := make([]types.JID, 0)
+		for i, part := range info.Participants {
+			participants[i] = part.JID
+			if part.IsAdmin || part.IsSuperAdmin {
+				admins = append(admins, part.JID)
+			}
+		}
+		return &groupMetaCache{
+			AddressingMode:             info.AddressingMode,
+			ReadOnly:                   info.IsAnnounce,
+			CommunityAnnouncementGroup: info.IsAnnounce && info.IsDefaultSubGroup,
+			Members:                    participants,
+			Admins:                     admins,
+		}, nil
+	}
+	return val, nil
 }
 
 func parseParticipant(childAG *waBinary.AttrUtility, child *waBinary.Node) types.GroupParticipant {
