@@ -30,7 +30,16 @@ type CachedLIDMap struct {
 	pnToLIDCache map[string]string
 	lidToPNCache map[string]string
 	cacheFilled  bool
+	// Lock order: lidWriteLock -> lidCacheLock (never the other way around).
+	//
+	// lidCacheLock protects the cache fields. Cache hits only take its read lock, so they
+	// never wait for a database write.
 	lidCacheLock sync.RWMutex
+	// lidWriteLock serializes everything that changes the cache (writers, FillCache and
+	// cache-miss lookups), so DB writes and cache updates stay ordered without holding
+	// lidCacheLock during database writes. A cache-miss lookup can't run between a writer's
+	// commit and its cache update, so it can safely populate the cache.
+	lidWriteLock sync.Mutex
 }
 
 var _ store.LIDStore = (*CachedLIDMap)(nil)
@@ -69,6 +78,8 @@ var convertLIDRow = dbutil.ConvertRowFn[store.LIDMapping](func(rows dbutil.Scann
 })
 
 func (s *CachedLIDMap) FillCache(ctx context.Context) error {
+	s.lidWriteLock.Lock()
+	defer s.lidWriteLock.Unlock()
 	s.lidCacheLock.Lock()
 	defer s.lidCacheLock.Unlock()
 	res := convertLIDRow.NewRowIter(s.db.Query(ctx, getAllLIDMappingsQuery))
@@ -99,14 +110,16 @@ func (s *CachedLIDMap) getLIDMapping(ctx context.Context, source types.JID, targ
 		}
 		return types.JID{User: targetUser, Device: source.Device, Server: targetServer}, nil
 	}
-	s.lidCacheLock.Lock()
-	defer s.lidCacheLock.Unlock()
+	s.lidWriteLock.Lock()
+	defer s.lidWriteLock.Unlock()
 	err := s.db.QueryRow(ctx, query, source.User).Scan(&targetUser)
 	if errors.Is(err, sql.ErrNoRows) {
 		// continue with empty result
 	} else if err != nil {
 		return types.JID{}, err
 	}
+	s.lidCacheLock.Lock()
+	defer s.lidCacheLock.Unlock()
 	sourceToTarget[source.User] = targetUser
 	if targetUser != "" {
 		targetToSource[targetUser] = source.User
@@ -162,8 +175,8 @@ func (s *CachedLIDMap) GetManyLIDsForPNs(ctx context.Context, pns []types.JID) (
 		return result, nil
 	}
 
-	s.lidCacheLock.Lock()
-	defer s.lidCacheLock.Unlock()
+	s.lidWriteLock.Lock()
+	defer s.lidWriteLock.Unlock()
 
 	var res dbutil.RowIter[store.LIDMapping]
 	if s.db.Dialect == dbutil.Postgres && PostgresArrayWrapper != nil {
@@ -183,6 +196,8 @@ func (s *CachedLIDMap) GetManyLIDsForPNs(ctx context.Context, pns []types.JID) (
 			exslices.CastToAny(missingPNs)...,
 		))
 	}
+	s.lidCacheLock.Lock()
+	defer s.lidCacheLock.Unlock()
 	err := s.scanManyLids(res, func(lid, pn string) {
 		for _, dev := range missingPNDevices[pn] {
 			lidDev := dev
@@ -194,24 +209,67 @@ func (s *CachedLIDMap) GetManyLIDsForPNs(ctx context.Context, pns []types.JID) (
 	return result, err
 }
 
+func (s *CachedLIDMap) isCached(lid, pn types.JID) bool {
+	s.lidCacheLock.RLock()
+	defer s.lidCacheLock.RUnlock()
+	cachedLID, ok := s.pnToLIDCache[pn.User]
+	return ok && cachedLID == lid.User
+}
+
+// writeAndUpdateCache runs the DB write without holding lidCacheLock, then applies the
+// cache update only if the write succeeded. The caller must hold lidWriteLock.
+func (s *CachedLIDMap) writeAndUpdateCache(ctx context.Context, write func(ctx context.Context) error, update func()) error {
+	err := s.db.DoTxn(ctx, nil, write)
+	if err != nil {
+		return err
+	}
+	s.lidCacheLock.Lock()
+	defer s.lidCacheLock.Unlock()
+	update()
+	return nil
+}
+
 func (s *CachedLIDMap) PutLIDMapping(ctx context.Context, lid, pn types.JID) error {
 	if lid.Server != types.HiddenUserServer || pn.Server != types.DefaultUserServer {
 		return fmt.Errorf("invalid PutLIDMapping call %s/%s", lid, pn)
 	}
-	s.lidCacheLock.Lock()
-	defer s.lidCacheLock.Unlock()
-	cachedLID, ok := s.pnToLIDCache[pn.User]
-	if ok && cachedLID == lid.User {
+	// Fast path so redundant puts don't wait behind a slow write
+	if s.isCached(lid, pn) {
 		return nil
 	}
-	return s.db.DoTxn(ctx, nil, func(ctx context.Context) error {
-		return s.unlockedPutLIDMapping(ctx, lid, pn)
+	s.lidWriteLock.Lock()
+	defer s.lidWriteLock.Unlock()
+	if s.isCached(lid, pn) {
+		return nil
+	}
+	return s.writeAndUpdateCache(ctx, func(ctx context.Context) error {
+		return s.putLIDMappingDB(ctx, lid, pn)
+	}, func() {
+		s.updateCacheUnlocked(lid, pn)
 	})
 }
 
+func (s *CachedLIDMap) filterCachedMappings(mappings []store.LIDMapping) []store.LIDMapping {
+	s.lidCacheLock.RLock()
+	defer s.lidCacheLock.RUnlock()
+	return slices.DeleteFunc(mappings, func(mapping store.LIDMapping) bool {
+		cachedLID, ok := s.pnToLIDCache[mapping.PN.User]
+		return ok && cachedLID == mapping.LID.User
+	})
+}
+
+func (s *CachedLIDMap) allCached(mappings []store.LIDMapping) bool {
+	s.lidCacheLock.RLock()
+	defer s.lidCacheLock.RUnlock()
+	for _, mapping := range mappings {
+		if cachedLID, ok := s.pnToLIDCache[mapping.PN.User]; !ok || cachedLID != mapping.LID.User {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *CachedLIDMap) PutManyLIDMappings(ctx context.Context, mappings []store.LIDMapping) error {
-	s.lidCacheLock.Lock()
-	defer s.lidCacheLock.Unlock()
 	mappings = slices.DeleteFunc(mappings, func(mapping store.LIDMapping) bool {
 		if mapping.LID.Server != types.HiddenUserServer || mapping.PN.Server != types.DefaultUserServer {
 			zerolog.Ctx(ctx).Debug().
@@ -220,28 +278,35 @@ func (s *CachedLIDMap) PutManyLIDMappings(ctx context.Context, mappings []store.
 				Msg("Ignoring invalid entry in PutManyLIDMappings")
 			return true
 		}
-		cachedLID, ok := s.pnToLIDCache[mapping.PN.User]
-		if ok && cachedLID == mapping.LID.User {
-			return true
-		}
 		return false
 	})
+	// Fast path so redundant puts don't wait behind a slow write
+	if s.allCached(mappings) {
+		return nil
+	}
+	s.lidWriteLock.Lock()
+	defer s.lidWriteLock.Unlock()
+	mappings = s.filterCachedMappings(mappings)
 	mappings = exslices.DeduplicateUnsortedOverwrite(mappings)
 	if len(mappings) == 0 {
 		return nil
 	}
-	return s.db.DoTxn(ctx, nil, func(ctx context.Context) error {
+	return s.writeAndUpdateCache(ctx, func(ctx context.Context) error {
 		for _, mapping := range mappings {
-			err := s.unlockedPutLIDMapping(ctx, mapping.LID, mapping.PN)
+			err := s.putLIDMappingDB(ctx, mapping.LID, mapping.PN)
 			if err != nil {
 				return err
 			}
 		}
 		return nil
+	}, func() {
+		for _, mapping := range mappings {
+			s.updateCacheUnlocked(mapping.LID, mapping.PN)
+		}
 	})
 }
 
-func (s *CachedLIDMap) unlockedPutLIDMapping(ctx context.Context, lid, pn types.JID) error {
+func (s *CachedLIDMap) putLIDMappingDB(ctx context.Context, lid, pn types.JID) error {
 	if lid.Server != types.HiddenUserServer || pn.Server != types.DefaultUserServer {
 		return fmt.Errorf("invalid PutLIDMapping call %s/%s", lid, pn)
 	}
@@ -250,9 +315,10 @@ func (s *CachedLIDMap) unlockedPutLIDMapping(ctx context.Context, lid, pn types.
 		return err
 	}
 	_, err = s.db.Exec(ctx, putLIDMappingQuery, lid.User, pn.User)
-	if err != nil {
-		return err
-	}
+	return err
+}
+
+func (s *CachedLIDMap) updateCacheUnlocked(lid, pn types.JID) {
 	oldLID := s.pnToLIDCache[pn.User]
 	oldPN := s.lidToPNCache[lid.User]
 	s.pnToLIDCache[pn.User] = lid.User
@@ -263,5 +329,4 @@ func (s *CachedLIDMap) unlockedPutLIDMapping(ctx context.Context, lid, pn types.
 	if oldLID != "" && oldLID != lid.User && s.lidToPNCache[oldLID] == pn.User {
 		delete(s.lidToPNCache, oldLID)
 	}
-	return nil
 }
