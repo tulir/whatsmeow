@@ -69,9 +69,12 @@ func decodeFBArmadillo(transport *waMsgTransport.MessageTransport) (dec events.F
 	var application *waMsgApplication.MessageApplication
 	application, err = transport.GetPayload().DecodeFB()
 	if err != nil {
+		dec.Transport = transport
 		return dec, fmt.Errorf("failed to unmarshal application: %w", err)
 	}
-	return DecodeFBApplication(application)
+	dec, err = DecodeFBApplication(application)
+	dec.Transport = transport
+	return dec, err
 }
 
 func DecodeFBApplication(application *waMsgApplication.MessageApplication) (dec events.FBMessage, err error) {
@@ -119,6 +122,7 @@ func DecodeFBApplication(application *waMsgApplication.MessageApplication) (dec 
 }
 
 func decodeIGArmadillo(transport *waMsgTransport.MessageTransport) (dec events.FBMessage, err error) {
+	dec.Transport = transport
 	innerTransport, err := transport.GetPayload().DecodeIG()
 	if err != nil {
 		return dec, fmt.Errorf("failed to unmarshal IG transport: %w", err)
