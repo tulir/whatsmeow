@@ -28,13 +28,20 @@ var (
 	KeepAliveMaxFailTime = 3 * time.Minute
 )
 
+func keepAliveInterval() time.Duration {
+	if KeepAliveIntervalMax <= KeepAliveIntervalMin {
+		return KeepAliveIntervalMin
+	}
+	return time.Duration(rand.Int64N(int64(KeepAliveIntervalMax-KeepAliveIntervalMin))) + KeepAliveIntervalMin
+}
+
 func (cli *Client) keepAliveLoop(ctx, connCtx context.Context) {
 	lastSuccess := time.Now()
 	var errorCount int
 	for {
-		interval := rand.Int64N(KeepAliveIntervalMax.Milliseconds()-KeepAliveIntervalMin.Milliseconds()) + KeepAliveIntervalMin.Milliseconds()
+		interval := keepAliveInterval()
 		select {
-		case <-time.After(time.Duration(interval) * time.Millisecond):
+		case <-time.After(interval):
 			isSuccess, shouldContinue := cli.sendKeepAlive(connCtx)
 			if !shouldContinue {
 				return
@@ -77,7 +84,10 @@ func (cli *Client) sendKeepAlive(ctx context.Context) (isSuccess, shouldContinue
 		return false, true
 	}
 	select {
-	case <-respCh:
+	case resp := <-respCh:
+		if resp == nil || isDisconnectNode(resp) {
+			return false, false
+		}
 		// All good
 		return true, true
 	case <-time.After(KeepAliveResponseDeadline):
