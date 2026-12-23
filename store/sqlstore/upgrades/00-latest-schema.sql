@@ -1,4 +1,4 @@
--- v0 -> v16 (compatible with v8+): Latest schema
+-- v0 -> v17 (compatible with v8+): Latest schema
 CREATE TABLE whatsmeow_device (
 	jid TEXT PRIMARY KEY,
 	lid TEXT,
@@ -141,7 +141,8 @@ CREATE TABLE whatsmeow_privacy_tokens (
 	token            bytea  NOT NULL,
 	timestamp        BIGINT NOT NULL,
 	sender_timestamp BIGINT,
-	PRIMARY KEY (our_jid, their_jid)
+	PRIMARY KEY (our_jid, their_jid),
+	FOREIGN KEY (our_jid) REFERENCES whatsmeow_device(jid) ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 CREATE INDEX idx_whatsmeow_privacy_tokens_our_jid_timestamp
