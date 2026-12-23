@@ -1318,13 +1318,22 @@ func (cli *Client) encryptMessageForDevices(
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to prefetch sessions: %w", err)
 	}
-	var retryDevices []types.JID
+	var lidRetryDevices, otherRetryDevices []types.JID
 	for addr, exists := range existingSessions {
 		if !exists {
-			retryDevices = append(retryDevices, sessionAddressToJID[addr])
+			identity := encryptionIdentities[sessionAddressToJID[addr]]
+			if identity.Server == types.HiddenUserServer {
+				lidRetryDevices = append(lidRetryDevices, identity)
+			} else {
+				otherRetryDevices = append(otherRetryDevices, identity)
+			}
 		}
 	}
-	bundles := cli.fetchPreKeysNoError(ctx, retryDevices)
+	// Prekey requests for phone number devices get a bad-request error, which would also fail all the LID devices
+	// if they were in the same request, so they're fetched separately.
+	bundles := make(map[types.JID]*prekey.Bundle, len(lidRetryDevices)+len(otherRetryDevices))
+	maps.Copy(bundles, cli.fetchPreKeysNoError(ctx, lidRetryDevices))
+	maps.Copy(bundles, cli.fetchPreKeysNoError(ctx, otherRetryDevices))
 
 	for _, jid := range allDevices {
 		plaintext := msgPlaintext
@@ -1335,7 +1344,7 @@ func (cli *Client) encryptMessageForDevices(
 			plaintext = dsmPlaintext
 		}
 		encrypted, isPreKey, err := cli.encryptMessageForDeviceAndWrap(
-			ctx, plaintext, jid, encryptionIdentities[jid], bundles[jid], encAttrs, existingSessions,
+			ctx, plaintext, jid, encryptionIdentities[jid], bundles[encryptionIdentities[jid]], encAttrs, existingSessions,
 		)
 		if err != nil {
 			// TODO return these errors if it's a fatal one (like context cancellation or database)
