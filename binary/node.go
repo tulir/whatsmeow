@@ -122,7 +122,9 @@ func (n *Node) GetChildByTag(tags ...string) Node {
 // Marshal encodes an XML element (Node) into WhatsApp's binary XML representation.
 func Marshal(n Node) ([]byte, error) {
 	w := newEncoder()
-	w.writeNode(n)
+	if err := w.writeNode(n); err != nil {
+		return nil, err
+	}
 	return w.getData(), nil
 }
 
