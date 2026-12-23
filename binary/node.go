@@ -8,6 +8,7 @@
 package binary
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 
@@ -40,7 +41,7 @@ func (n *Node) UnmarshalJSON(data []byte) error {
 		switch typedVal := val.(type) {
 		case string:
 			parsed, err := types.ParseJID(typedVal)
-			if err == nil && parsed.Server == types.DefaultUserServer || parsed.Server == types.NewsletterServer || parsed.Server == types.GroupServer || parsed.Server == types.BroadcastServer {
+			if err == nil && (parsed.Server == types.DefaultUserServer || parsed.Server == types.NewsletterServer || parsed.Server == types.GroupServer || parsed.Server == types.BroadcastServer) {
 				mn.Attrs[key] = parsed
 			}
 		case float64:
@@ -50,17 +51,17 @@ func (n *Node) UnmarshalJSON(data []byte) error {
 	n.Tag = mn.Tag
 	n.Attrs = mn.Attrs
 	if len(mn.Content) > 0 {
-		if mn.Content[0] == '[' {
+		if bytes.Equal(mn.Content, []byte("null")) {
+			n.Content = nil
+		} else if mn.Content[0] == '[' {
 			var nodes []Node
-			err = json.Unmarshal(mn.Content, &nodes)
-			if err != nil {
+			if err = json.Unmarshal(mn.Content, &nodes); err != nil {
 				return err
 			}
 			n.Content = nodes
 		} else if mn.Content[0] == '"' {
 			var binaryContent []byte
-			err = json.Unmarshal(mn.Content, &binaryContent)
-			if err != nil {
+			if err = json.Unmarshal(mn.Content, &binaryContent); err != nil {
 				return err
 			}
 			n.Content = binaryContent
