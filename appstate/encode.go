@@ -373,3 +373,11 @@ func newMessageRange(lastMessageTimestamp time.Time, lastMessageKey *waCommon.Me
 	}
 	return messageRange
 }
+
+// BuildChatAssignment assigns a business chat. Use an empty agent ID to unassign.
+func BuildChatAssignment(target types.JID, agentID string) PatchInfo {
+	return PatchInfo{Type: WAPatchRegular, Mutations: []MutationInfo{{
+		Index: []string{IndexAgentChatAssignment, target.ToNonAD().String()}, Version: 7,
+		Value: &waSyncAction.SyncActionValue{ChatAssignment: &waSyncAction.ChatAssignmentAction{DeviceAgentID: proto.String(agentID)}},
+	}}}
+}
