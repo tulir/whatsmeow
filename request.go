@@ -63,8 +63,10 @@ func (cli *Client) waitResponse(reqID string) chan *waBinary.Node {
 
 func (cli *Client) cancelResponse(reqID string, ch chan *waBinary.Node) {
 	cli.responseWaitersLock.Lock()
-	close(ch)
-	delete(cli.responseWaiters, reqID)
+	if cli.responseWaiters[reqID] == ch {
+		delete(cli.responseWaiters, reqID)
+		close(ch)
+	}
 	cli.responseWaitersLock.Unlock()
 }
 
