@@ -140,7 +140,7 @@ func getOrigSenderFromKey(msg *events.Message, key *waCommon.MessageKey) (types.
 		return sender, nil
 	} else {
 		sender, err := types.ParseJID(key.GetParticipant())
-		if sender.Server != types.DefaultUserServer && sender.Server != types.HiddenUserServer {
+		if err == nil && sender.Server != types.DefaultUserServer && sender.Server != types.HiddenUserServer {
 			err = fmt.Errorf("unexpected server")
 		}
 		if err != nil {
@@ -335,7 +335,7 @@ func (cli *Client) DecryptSecretEncryptedMessage(ctx context.Context, evt *event
 	case waE2E.SecretEncryptedMessage_MESSAGE_EDIT:
 		secretType = EncSecretMessageEdit
 	default:
-		return nil, fmt.Errorf("unsupported secret enc type: %s", encMessage.SecretEncType.String())
+		return nil, fmt.Errorf("unsupported secret enc type: %s", encMessage.GetSecretEncType().String())
 	}
 	plaintext, err := cli.decryptMsgSecret(ctx, evt, secretType, encMessage, encMessage.GetTargetMessageKey())
 	if err != nil {
@@ -414,7 +414,10 @@ func (cli *Client) BuildPollVote(ctx context.Context, pollInfo *types.MessageInf
 	pollUpdate, err := cli.EncryptPollVote(ctx, pollInfo, &waE2E.PollVoteMessage{
 		SelectedOptions: HashPollOptions(optionNames),
 	})
-	return &waE2E.Message{PollUpdateMessage: pollUpdate}, err
+	if err != nil {
+		return nil, err
+	}
+	return &waE2E.Message{PollUpdateMessage: pollUpdate}, nil
 }
 
 // BuildPollCreation builds a poll creation message with the given poll name, options and maximum number of selections.
@@ -490,8 +493,11 @@ func (cli *Client) EncryptComment(ctx context.Context, rootMsgInfo *types.Messag
 }
 
 func (cli *Client) EncryptReaction(ctx context.Context, rootMsgInfo *types.MessageInfo, reaction *waE2E.ReactionMessage) (*waE2E.EncReactionMessage, error) {
-	reactionKey := reaction.Key
-	reaction.Key = nil
+	reactionKey := reaction.GetKey()
+	if reaction != nil {
+		reaction = proto.Clone(reaction).(*waE2E.ReactionMessage)
+		reaction.Key = nil
+	}
 	plaintext, err := proto.Marshal(reaction)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal reaction protobuf: %w", err)
