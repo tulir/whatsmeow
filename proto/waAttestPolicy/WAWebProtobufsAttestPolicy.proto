@@ -1,0 +1,103 @@
+syntax = "proto3";
+package WAWebProtobufsAttestPolicy;
+option go_package = "go.mau.fi/whatsmeow/proto/waAttestPolicy";
+
+enum NodeIdentityType {
+	NODE_IDENTITY_TYPE_UNKNOWN = 0;
+	NODE_IDENTITY_TYPE_VCEK_HASH = 1;
+	NODE_IDENTITY_TYPE_CHIP_ID = 2;
+}
+
+message MinimumTcbPolicy {
+	uint32 minimumBootLoader = 1;
+	uint32 minimumTee = 2;
+	uint32 minimumSnp = 3;
+	uint32 minimumMicrocode = 4;
+	uint32 minimumFmc = 5;
+}
+
+message GuestPolicy {
+	bool debugAllowed = 1;
+	bool smtAllowed = 2;
+	bool migrateMaAllowed = 3;
+	bool pageSwapDisable = 4;
+}
+
+message PlatformPolicy {
+	bool aliasCheckComplete = 1;
+}
+
+message AmdSevSnpPolicy {
+	uint32 vmpl = 1;
+	GuestPolicy guestPolicy = 2;
+	map<string, MinimumTcbPolicy> minimumTcbPolicies = 3;
+	PlatformPolicy platformPolicy = 4;
+}
+
+message TransparencyPolicy {
+	repeated bytes trustedKeys = 1;
+}
+
+message RevocationPolicy {
+	TransparencyPolicy transparencyPolicy = 1;
+}
+
+message NodeIdentity {
+	NodeIdentityType nodeIdentityType = 1;
+	bytes nodeIdentity = 2;
+}
+
+message NodeToken {
+	bytes nodeToken = 1;
+}
+
+message TrustedNode {
+	string nodeServiceName = 1;
+	NodeIdentity nodeIdentity = 2;
+	NodeToken nodeToken = 3;
+	repeated TrustedNode trustedNodes = 4;
+}
+
+message TrustedNodePolicy {
+	string requestName = 1;
+	repeated TrustedNode trustedNodes = 2;
+}
+
+message Policy {
+	AmdSevSnpPolicy sevSnpPolicy = 1;
+	TransparencyPolicy transparencyPolicy = 2;
+	uint64 currentTime = 4;
+	TrustedNodePolicy trustedNodePolicy = 5;
+	bool requestTransparencyReport = 6;
+	bool requestTransparencyReportLocalServices = 7;
+}
+
+message LocalServiceStream {
+	string streamID = 1;
+	bytes payloadEgress = 2;
+	bytes payloadIngress = 3;
+}
+
+message TransparencyReport {
+	repeated bytes attestationBundles = 1;
+	repeated LocalServiceStream localServiceStreams = 2;
+}
+
+message ArtifactPolicy {
+	repeated string namespaces = 1;
+	uint64 validityTimeS = 2;
+	bool isOptional = 3;
+	bytes validatorCtx = 4;
+}
+
+message TeePlatformTcb {
+	oneof tcb {
+		AmdSevSnpPolicy amdSevSnp = 1;
+	}
+}
+
+message AppraisalPolicy {
+	repeated TeePlatformTcb tcbs = 1;
+	map<string, ArtifactPolicy> artifactPolicies = 2;
+	bool allowUnknownArtifacts = 3;
+}

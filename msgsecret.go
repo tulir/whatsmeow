@@ -352,6 +352,28 @@ func (cli *Client) DecryptSecretEncryptedMessage(ctx context.Context, evt *event
 	return &msg, nil
 }
 
+func DecryptConditionalRevealMessage(msg *waE2E.ConditionalRevealMessage, revealKey []byte) (*waE2E.Message, error) {
+	if msg == nil {
+		return nil, ErrNotConditionalRevealMessage
+	}
+	if len(revealKey) != 32 {
+		return nil, fmt.Errorf("invalid conditional reveal key length %d", len(revealKey))
+	}
+	if len(msg.GetEncIV()) != 12 {
+		return nil, fmt.Errorf("invalid conditional reveal IV length %d", len(msg.GetEncIV()))
+	}
+	plaintext, err := gcmutil.Decrypt(revealKey, msg.GetEncIV(), msg.GetEncPayload(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decrypt conditional reveal message: %w", err)
+	}
+	var inner waE2E.Message
+	err = proto.Unmarshal(plaintext, &inner)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode conditional reveal message protobuf: %w", err)
+	}
+	return &inner, nil
+}
+
 func getKeyFromInfo(msgInfo *types.MessageInfo) *waCommon.MessageKey {
 	creationKey := &waCommon.MessageKey{
 		RemoteJID: new(msgInfo.Chat.String()),

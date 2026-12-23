@@ -74,6 +74,8 @@ const (
 	IndexGroupHistoryToggle              = "group_history_toggle"
 	IndexBBProPendingCustomerBaseAction  = "bb_pro_pending_customer_base_action"
 	IndexCommunityNestingState           = "community_nesting_state"
+	IndexBusinessFolderChatPreference    = "business_folder_chat_preference"
+	IndexChannelsFolderChatPreference    = "channels_folder_chat_preference"
 )
 
 // Constants for the regular app state indexes.
@@ -111,6 +113,7 @@ const (
 	IndexSubscriptionsSync                               = "subscriptions_sync_v2"
 	IndexLabelSublist                                    = "label_sublist"
 	IndexCTWAMessageReceived                             = "ctwa_message_received"
+	IndexLabelSchedule                                   = "label_schedule"
 )
 
 // Constants for the regular_high app state indexes.
@@ -136,6 +139,7 @@ const (
 	IndexSharedDeviceAllowlist                        = "shared_device_allowlist"
 	IndexSharedDeviceSecret                           = "shared_device_secret"
 	IndexHatchCVMSecret                               = "hatch_cvm_secret"
+	IndexTEEClusterAssignment                         = "tee_cluster_assignment"
 )
 
 // Constants for the critical_unblock_low app state indexes.

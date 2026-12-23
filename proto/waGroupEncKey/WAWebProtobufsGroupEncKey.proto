@@ -1,0 +1,15 @@
+syntax = "proto2";
+package WAWebProtobufsGroupEncKey;
+option go_package = "go.mau.fi/whatsmeow/proto/waGroupEncKey";
+
+message EncryptedJoinRequestPayload {
+	optional bytes encryptedAnswers = 1;
+	optional bytes encIV = 2;
+	optional bytes signalIdentityPublicKey = 3;
+	optional bytes kemCiphertext = 4;
+}
+
+message MembershipFormPublicKeys {
+	optional bytes mlKemPublicKey = 1;
+	optional bytes x25519PublicKey = 2;
+}
