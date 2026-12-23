@@ -9,8 +9,12 @@ package gcmutil
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"errors"
 	"fmt"
 )
+
+// ErrInvalidIVLength is returned by Decrypt and Encrypt when the IV length doesn't match the GCM nonce size.
+var ErrInvalidIVLength = errors.New("invalid IV length")
 
 func Prepare(secretKey []byte) (gcm cipher.AEAD, err error) {
 	var block cipher.Block
@@ -23,19 +27,21 @@ func Prepare(secretKey []byte) (gcm cipher.AEAD, err error) {
 }
 
 func Decrypt(secretKey, iv, ciphertext, additionalData []byte) ([]byte, error) {
-	if gcm, err := Prepare(secretKey); err != nil {
+	gcm, err := Prepare(secretKey)
+	if err != nil {
 		return nil, err
-	} else if plaintext, decryptErr := gcm.Open(nil, iv, ciphertext, additionalData); decryptErr != nil {
-		return nil, decryptErr
-	} else {
-		return plaintext, nil
+	} else if len(iv) != gcm.NonceSize() {
+		return nil, fmt.Errorf("%w %d (expected %d)", ErrInvalidIVLength, len(iv), gcm.NonceSize())
 	}
+	return gcm.Open(nil, iv, ciphertext, additionalData)
 }
 
 func Encrypt(secretKey, iv, plaintext, additionalData []byte) ([]byte, error) {
-	if gcm, err := Prepare(secretKey); err != nil {
+	gcm, err := Prepare(secretKey)
+	if err != nil {
 		return nil, err
-	} else {
-		return gcm.Seal(nil, iv, plaintext, additionalData), nil
+	} else if len(iv) != gcm.NonceSize() {
+		return nil, fmt.Errorf("%w %d (expected %d)", ErrInvalidIVLength, len(iv), gcm.NonceSize())
 	}
+	return gcm.Seal(nil, iv, plaintext, additionalData), nil
 }
