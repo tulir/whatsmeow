@@ -111,13 +111,12 @@ func Encrypt(key, iv, plaintext []byte) ([]byte, error) {
 	sizeOfLastBlock := len(plaintext) % aes.BlockSize
 	paddingLen := aes.BlockSize - sizeOfLastBlock
 	plaintextStart := plaintext[:len(plaintext)-sizeOfLastBlock]
-	lastBlock := append(plaintext[len(plaintext)-sizeOfLastBlock:], bytes.Repeat([]byte{byte(paddingLen)}, paddingLen)...)
+	lastBlock := make([]byte, aes.BlockSize)
+	copy(lastBlock, plaintext[len(plaintextStart):])
+	copy(lastBlock[sizeOfLastBlock:], bytes.Repeat([]byte{byte(paddingLen)}, paddingLen))
 
 	if len(plaintextStart)%aes.BlockSize != 0 {
 		panic(fmt.Errorf("plaintext is not the correct size: %d %% %d != 0", len(plaintextStart), aes.BlockSize))
-	}
-	if len(lastBlock) != aes.BlockSize {
-		panic(fmt.Errorf("last block is not the correct size: %d != %d", len(lastBlock), aes.BlockSize))
 	}
 
 	block, err := aes.NewCipher(key)
