@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -216,7 +217,12 @@ func (fs *FrameSocket) readPump(conn *websocket.Conn, ctx context.Context) {
 		msgType, data, err := conn.Read(ctx)
 		if err != nil {
 			// Ignore the error if the context has been closed
-			if !fs.closed.Load() && !errors.Is(ctx.Err(), context.Canceled) {
+			if fs.closed.Load() || errors.Is(ctx.Err(), context.Canceled) {
+				return
+			}
+			if errors.Is(err, io.EOF) {
+				fs.log.Warnf("Websocket closed by server without close frame: %v", err)
+			} else {
 				fs.log.Errorf("Error reading from websocket: %v", err)
 			}
 			return
