@@ -69,7 +69,8 @@ func (cli *Client) getMessageReportingToken(
 }
 
 func getReportingToken(messageProtobuf []byte) []byte {
-	return extractReportingTokenContent(messageProtobuf, getReportingFields())
+	content, _ := extractReportingTokenContent(messageProtobuf, getReportingFields())
+	return content
 }
 
 // Helper to find config for a field number
@@ -90,8 +91,8 @@ const (
 	wire32bit  = 5
 )
 
-// Extracts the reporting token content recursively
-func extractReportingTokenContent(data []byte, config []reportingField) []byte {
+// extractReportingTokenContent returns false if data is malformed.
+func extractReportingTokenContent(data []byte, config []reportingField) ([]byte, bool) {
 	type field struct {
 		Num   int
 		Bytes []byte
@@ -99,78 +100,72 @@ func extractReportingTokenContent(data []byte, config []reportingField) []byte {
 	var fields []field
 	i := 0
 	for i < len(data) {
-		// Read tag (varint)
 		tag, tagLen := binary.Uvarint(data[i:])
 		if tagLen <= 0 {
-			break // malformed
+			return nil, false
 		}
-		fieldNum := int(tag >> 3)
+		rawFieldNum := tag >> 3
+		if rawFieldNum == 0 || rawFieldNum > (1<<29)-1 {
+			return nil, false
+		}
+		fieldNum := int(rawFieldNum)
 		wireType := int(tag & 0x7)
 		fieldCfg := getConfigForField(config, fieldNum)
 		fieldStart := i
 		i += tagLen
-		if fieldCfg == nil {
-			// Skip field
-			switch wireType {
-			case wireVarint:
-				_, n := binary.Uvarint(data[i:])
-				i += n
-			case wire64bit:
-				i += 8
-			case wireBytes:
-				l, n := binary.Uvarint(data[i:])
-				i += n + int(l)
-			case wire32bit:
-				i += 4
-			default:
-				return nil
-			}
-			continue
-		}
+		valStart := i
+		valEnd := i
 		switch wireType {
 		case wireVarint:
 			_, n := binary.Uvarint(data[i:])
-			i += n
-			fields = append(fields, field{Num: fieldNum, Bytes: data[fieldStart:i]})
+			if n <= 0 {
+				return nil, false
+			}
+			valEnd = i + n
 		case wire64bit:
-			i += 8
-			fields = append(fields, field{Num: fieldNum, Bytes: data[fieldStart:i]})
+			if len(data)-i < 8 {
+				return nil, false
+			}
+			valEnd = i + 8
 		case wireBytes:
 			l, n := binary.Uvarint(data[i:])
-			valStart := i + n
-			valEnd := valStart + int(l)
-			if fieldCfg.IsMessage || len(fieldCfg.Subfields) > 0 {
-				// Recursively extract subfields
-				sub := extractReportingTokenContent(data[valStart:valEnd], fieldCfg.Subfields)
-				if len(sub) > 0 {
-					// Re-encode tag and length
-					buf := make([]byte, 0, tagLen+n+len(sub))
-					tagBuf := make([]byte, binary.MaxVarintLen64)
-					tagN := binary.PutUvarint(tagBuf, tag)
-					lenBuf := make([]byte, binary.MaxVarintLen64)
-					lenN := binary.PutUvarint(lenBuf, uint64(len(sub)))
-					buf = append(buf, tagBuf[:tagN]...)
-					buf = append(buf, lenBuf[:lenN]...)
-					buf = append(buf, sub...)
-					fields = append(fields, field{Num: fieldNum, Bytes: buf})
-				}
-			} else {
-				fields = append(fields, field{Num: fieldNum, Bytes: data[fieldStart:valEnd]})
+			if n <= 0 || l > uint64(len(data)-i-n) {
+				return nil, false
 			}
-			i = valEnd
+			valStart = i + n
+			valEnd = valStart + int(l)
 		case wire32bit:
-			i += 4
-			fields = append(fields, field{Num: fieldNum, Bytes: data[fieldStart:i]})
+			if len(data)-i < 4 {
+				return nil, false
+			}
+			valEnd = i + 4
 		default:
-			return nil
+			return nil, false
+		}
+		i = valEnd
+		if fieldCfg == nil {
+			continue
+		}
+		if wireType == wireBytes && (fieldCfg.IsMessage || len(fieldCfg.Subfields) > 0) {
+			sub, ok := extractReportingTokenContent(data[valStart:valEnd], fieldCfg.Subfields)
+			if !ok {
+				return nil, false
+			}
+			if len(sub) > 0 {
+				buf := make([]byte, 0, tagLen+binary.MaxVarintLen64+len(sub))
+				buf = binary.AppendUvarint(buf, tag)
+				buf = binary.AppendUvarint(buf, uint64(len(sub)))
+				buf = append(buf, sub...)
+				fields = append(fields, field{Num: fieldNum, Bytes: buf})
+			}
+		} else {
+			fields = append(fields, field{Num: fieldNum, Bytes: data[fieldStart:valEnd]})
 		}
 	}
-	// Sort by field number
-	sort.Slice(fields, func(i, j int) bool { return fields[i].Num < fields[j].Num })
-	// Concatenate
+	sort.SliceStable(fields, func(i, j int) bool { return fields[i].Num < fields[j].Num })
 	var out []byte
 	for _, f := range fields {
 		out = append(out, f.Bytes...)
 	}
-	return out
+	return out, true
 }
