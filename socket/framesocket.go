@@ -10,20 +10,111 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/coder/websocket"
 
 	waLog "go.mau.fi/whatsmeow/util/log"
 )
 
+type frameConn interface {
+	read(ctx context.Context) ([]byte, error)
+	write(ctx context.Context, data []byte) error
+	close(code websocket.StatusCode) error
+}
+
+type wsFrameConn struct {
+	conn *websocket.Conn
+	log  waLog.Logger
+}
+
+func (c *wsFrameConn) read(ctx context.Context) ([]byte, error) {
+	for {
+		msgType, data, err := c.conn.Read(ctx)
+		if err != nil {
+			return nil, err
+		} else if msgType != websocket.MessageBinary {
+			c.log.Warnf("Got unexpected websocket message type %d", msgType)
+			continue
+		}
+		return data, nil
+	}
+}
+
+func (c *wsFrameConn) write(ctx context.Context, data []byte) error {
+	return c.conn.Write(ctx, websocket.MessageBinary, data)
+}
+
+func (c *wsFrameConn) close(code websocket.StatusCode) error {
+	if code > 0 {
+		return c.conn.Close(code, "")
+	}
+	return c.conn.CloseNow()
+}
+
+type tcpFrameConn struct {
+	conn      net.Conn
+	buf       []byte
+	writeLock sync.Mutex
+}
+
+func (c *tcpFrameConn) read(ctx context.Context) ([]byte, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	stop := context.AfterFunc(ctx, func() {
+		_ = c.conn.SetReadDeadline(time.Now())
+	})
+	n, err := c.conn.Read(c.buf)
+	if !stop() && err != nil && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]byte, n)
+	copy(out, c.buf[:n])
+	return out, nil
+}
+
+func (c *tcpFrameConn) write(ctx context.Context, data []byte) error {
+	c.writeLock.Lock()
+	defer c.writeLock.Unlock()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	stop := context.AfterFunc(ctx, func() {
+		_ = c.conn.SetWriteDeadline(time.Now())
+	})
+	defer stop()
+	for len(data) > 0 {
+		n, err := c.conn.Write(data)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return err
+		}
+		data = data[n:]
+	}
+	return nil
+}
+
+func (c *tcpFrameConn) close(websocket.StatusCode) error {
+	return c.conn.Close()
+}
+
 type FrameSocket struct {
 	parentCtx context.Context
 	cancelCtx context.Context
 	cancel    context.CancelFunc
-	conn      atomic.Pointer[websocket.Conn]
+	conn      atomic.Pointer[frameConn]
 	log       waLog.Logger
 	lock      sync.Mutex
 
@@ -67,20 +158,16 @@ func (fs *FrameSocket) Close(code websocket.StatusCode) {
 	fs.lock.Lock()
 	defer fs.lock.Unlock()
 
-	conn := fs.conn.Swap(nil)
-	if conn == nil {
+	connPtr := fs.conn.Swap(nil)
+	if connPtr == nil {
 		return
 	}
 
 	fs.closed.Store(true)
-	if code > 0 {
-		err := conn.Close(code, "")
-		if err != nil {
+	if err := (*connPtr).close(code); err != nil {
+		if code > 0 {
 			fs.log.Warnf("Error sending close to websocket: %v", err)
-		}
-	} else {
-		err := conn.CloseNow()
-		if err != nil {
+		} else {
 			fs.log.Debugf("Error force closing websocket: %v", err)
 		}
 	}
@@ -101,19 +188,38 @@ func (fs *FrameSocket) Connect(ctx context.Context) error {
 	fs.cancelCtx, fs.cancel = context.WithCancel(ctx)
 
 	fs.log.Debugf("Dialing %s", fs.URL)
-	conn, resp, err := websocket.Dial(ctx, fs.URL, fs.makeDialOptions())
-	if err != nil {
-		if resp != nil {
-			err = ErrWithStatusCode{err, resp.StatusCode}
+	var fc frameConn
+	if strings.HasPrefix(fs.URL, "tcp://") {
+		parsed, err := url.Parse(fs.URL)
+		if err != nil || parsed.Host == "" {
+			fs.cancel()
+			if err == nil {
+				err = errors.New("missing host in TCP URL")
+			}
+			return fmt.Errorf("%w: %w", ErrDialFailed, err)
 		}
-		fs.cancel()
-		return fmt.Errorf("%w: %w", ErrDialFailed, err)
+		tcpConn, err := fs.dialTCP(ctx, parsed.Host)
+		if err != nil {
+			fs.cancel()
+			return fmt.Errorf("%w: %w", ErrDialFailed, err)
+		}
+		fc = &tcpFrameConn{conn: tcpConn, buf: make([]byte, 32*1024)}
+	} else {
+		conn, resp, err := websocket.Dial(ctx, fs.URL, fs.makeDialOptions())
+		if err != nil {
+			if resp != nil {
+				err = ErrWithStatusCode{err, resp.StatusCode}
+			}
+			fs.cancel()
+			return fmt.Errorf("%w: %w", ErrDialFailed, err)
+		}
+		conn.SetReadLimit(FrameMaxSize)
+		fc = &wsFrameConn{conn: conn, log: fs.log}
 	}
-	conn.SetReadLimit(FrameMaxSize)
 
-	fs.conn.Store(conn)
+	fs.conn.Store(&fc)
 
-	go fs.readPump(conn, ctx)
+	go fs.readPump(fc, ctx)
 	return nil
 }
 
@@ -122,8 +228,8 @@ func (fs *FrameSocket) Context() context.Context {
 }
 
 func (fs *FrameSocket) SendFrame(data []byte) error {
-	conn := fs.conn.Load()
-	if conn == nil {
+	connPtr := fs.conn.Load()
+	if connPtr == nil {
 		return ErrSocketClosed
 	}
 	dataLength := len(data)
@@ -150,7 +256,7 @@ func (fs *FrameSocket) SendFrame(data []byte) error {
 	// Copy actual frame data
 	copy(wholeFrame[headerLength+FrameLengthSize:], data)
 
-	return conn.Write(fs.cancelCtx, websocket.MessageBinary, wholeFrame)
+	return (*connPtr).write(fs.cancelCtx, wholeFrame)
 }
 
 func (fs *FrameSocket) frameComplete() {
@@ -206,23 +312,20 @@ func (fs *FrameSocket) processData(msg []byte) {
 	}
 }
 
-func (fs *FrameSocket) readPump(conn *websocket.Conn, ctx context.Context) {
+func (fs *FrameSocket) readPump(conn frameConn, ctx context.Context) {
 	fs.log.Debugf("Frame websocket read pump starting %p", fs)
 	defer func() {
 		fs.log.Debugf("Frame websocket read pump exiting %p", fs)
 		go fs.Close(0)
 	}()
 	for {
-		msgType, data, err := conn.Read(ctx)
+		data, err := conn.read(ctx)
 		if err != nil {
 			// Ignore the error if the context has been closed
 			if !fs.closed.Load() && !errors.Is(ctx.Err(), context.Canceled) {
 				fs.log.Errorf("Error reading from websocket: %v", err)
 			}
 			return
-		} else if msgType != websocket.MessageBinary {
-			fs.log.Warnf("Got unexpected websocket message type %d", msgType)
-			continue
 		}
 		fs.processData(data)
 	}
