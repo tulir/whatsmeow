@@ -1197,7 +1197,8 @@ func (cli *Client) storeCompanionMetaNonce(ctx context.Context, nonce string) {
 }
 
 func (cli *Client) storeHistoricalPNLIDMappings(ctx context.Context, mappings []*waHistorySync.PhoneNumberToLIDMapping) {
-	lidPairs := make([]store.LIDMapping, 0, len(mappings))
+	parsed := make([]store.LIDMapping, 0, len(mappings))
+	pns := make([]types.JID, 0, len(mappings))
 	for _, mapping := range mappings {
 		pn, err := types.ParseJID(mapping.GetPnJID())
 		if err != nil {
@@ -1218,12 +1219,82 @@ func (cli *Client) storeHistoricalPNLIDMappings(ctx context.Context, mappings []
 				Msg("Failed to parse LID from history sync")
 			continue
 		}
-		lidPairs = append(lidPairs, store.LIDMapping{
-			LID: lid,
-			PN:  pn,
-		})
+		pn = pn.ToNonAD()
+		lid = lid.ToNonAD()
+		if pn.Server != types.DefaultUserServer || pn.User == "" || lid.Server != types.HiddenUserServer || lid.User == "" {
+			continue
+		}
+		parsed = append(parsed, store.LIDMapping{LID: lid, PN: pn})
+		pns = append(pns, pn)
 	}
-	err := cli.Store.LIDs.PutManyLIDMappings(ctx, lidPairs)
+	if len(parsed) == 0 {
+		return
+	}
+	existingLIDs, err := cli.Store.LIDs.GetManyLIDsForPNs(ctx, pns)
+	if err != nil {
+		zerolog.Ctx(ctx).Warn().Err(err).
+			Int("pn_count", len(pns)).
+			Msg("Failed to check existing LIDs for phone numbers in history sync")
+		return
+	}
+	lidPairs := make([]store.LIDMapping, 0, len(parsed))
+	seenLIDs := make(map[string]struct{}, len(parsed))
+	seenPNs := make(map[string]struct{}, len(parsed))
+	ownLID := cli.getOwnLID().ToNonAD()
+	ownPN := cli.getOwnID().ToNonAD()
+	for _, pair := range parsed {
+		if !ownLID.IsEmpty() && !ownPN.IsEmpty() &&
+			((pair.LID.User == ownLID.User && pair.PN.User != ownPN.User) ||
+				(pair.PN.User == ownPN.User && pair.LID.User != ownLID.User)) {
+			zerolog.Ctx(ctx).Debug().
+				Stringer("lid", pair.LID).
+				Stringer("pn", pair.PN).
+				Msg("Ignoring conflicting own LID mapping from history sync")
+			continue
+		}
+		if _, seen := seenLIDs[pair.LID.User]; seen {
+			continue
+		}
+		if _, seen := seenPNs[pair.PN.User]; seen {
+			continue
+		}
+		if existingLID := existingLIDs[pair.PN]; !existingLID.IsEmpty() {
+			if existingLID.User != pair.LID.User {
+				zerolog.Ctx(ctx).Debug().
+					Stringer("lid", pair.LID).
+					Stringer("pn", pair.PN).
+					Stringer("existing_lid", existingLID).
+					Msg("Ignoring conflicting LID for phone number in history sync")
+			}
+			seenPNs[pair.PN.User] = struct{}{}
+			continue
+		}
+		existingPN, err := cli.Store.LIDs.GetPNForLID(ctx, pair.LID)
+		if err != nil {
+			zerolog.Ctx(ctx).Warn().Err(err).
+				Stringer("lid", pair.LID).
+				Stringer("pn", pair.PN).
+				Msg("Failed to check existing phone number for LID in history sync")
+			continue
+		}
+		seenLIDs[pair.LID.User] = struct{}{}
+		if !existingPN.IsEmpty() {
+			if existingPN.User != pair.PN.User {
+				zerolog.Ctx(ctx).Debug().
+					Stringer("lid", pair.LID).
+					Stringer("pn", pair.PN).
+					Stringer("existing_pn", existingPN).
+					Msg("Ignoring conflicting phone number for LID in history sync")
+			}
+			continue
+		}
+		seenPNs[pair.PN.User] = struct{}{}
+		lidPairs = append(lidPairs, pair)
+	}
+	if len(lidPairs) == 0 {
+		return
+	}
+	err = cli.Store.LIDs.PutManyLIDMappings(ctx, lidPairs)
 	if err != nil {
 		zerolog.Ctx(ctx).Err(err).
 			Int("pair_count", len(lidPairs)).
