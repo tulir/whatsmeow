@@ -30,6 +30,9 @@ var clientVersionRegex = regexp.MustCompile(`"client_revision":(\d+),`)
 //	}
 //	store.SetWAVersion(*latestVer)
 func GetLatestVersion(ctx context.Context, httpClient *http.Client) (*store.WAVersionContainer, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, socket.Origin, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to prepare request: %w", err)
