@@ -111,7 +111,7 @@ func (cli *Client) handleConnectFailure(ctx context.Context, node *waBinary.Node
 		willAutoReconnect = false
 	case reason == events.ConnectFailureServiceUnavailable || reason == events.ConnectFailureInternalServerError:
 		// Auto-reconnect for 503s
-	case reason == events.ConnectFailureCATInvalid || reason == events.ConnectFailureCATExpired:
+	case cli.RefreshCAT != nil && (reason == events.ConnectFailureCATInvalid || reason == events.ConnectFailureCATExpired):
 		// Auto-reconnect when rotating CAT, lock socket to ensure refresh goes through before reconnect
 		cli.socketLock.RLock()
 		defer cli.socketLock.RUnlock()
@@ -166,7 +166,9 @@ func (cli *Client) handleConnectSuccess(ctx context.Context, node *waBinary.Node
 	cli.isLoggedIn.Store(true)
 	ag := node.AttrGetter()
 	nodeLID := ag.JID("lid")
-	cli.serverTimeOffset.Store(int64(ag.UnixTime("t").Sub(time.Now().Round(time.Second))))
+	if serverTime, ok := ag.GetUnixTime("t", false); ok && !serverTime.IsZero() {
+		cli.serverTimeOffset.Store(int64(serverTime.Sub(time.Now().Round(time.Second))))
+	}
 
 	if !cli.Store.LID.IsEmpty() && !nodeLID.IsEmpty() && cli.Store.LID != nodeLID {
 		// This should probably never happen, but check just in case.
