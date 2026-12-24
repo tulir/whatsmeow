@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 
 	"google.golang.org/protobuf/proto"
 
@@ -118,17 +117,34 @@ type patchOutput struct {
 	RemovedMACs [][]byte
 	AddedMACs   []store.AppStateMutationMAC
 	Mutations   []Mutation
+	addedIndex  map[string]int
 }
 
 func (out *patchOutput) RemoveMAC(indexMAC []byte) {
 	out.RemovedMACs = append(out.RemovedMACs, indexMAC)
 	// If the mutation was previously added in this patch, remove it from AddedMACs
-	out.AddedMACs = slices.DeleteFunc(out.AddedMACs, func(mac store.AppStateMutationMAC) bool {
-		return hmac.Equal(mac.IndexMAC, indexMAC)
-	})
+	key := string(indexMAC)
+	if idx, ok := out.addedIndex[key]; ok {
+		last := len(out.AddedMACs) - 1
+		if idx != last {
+			out.AddedMACs[idx] = out.AddedMACs[last]
+			out.addedIndex[string(out.AddedMACs[idx].IndexMAC)] = idx
+		}
+		out.AddedMACs = out.AddedMACs[:last]
+		delete(out.addedIndex, key)
+	}
 }
 
 func (out *patchOutput) AddMAC(indexMAC, valueMAC []byte) {
+	if out.addedIndex == nil {
+		out.addedIndex = make(map[string]int)
+	}
+	key := string(indexMAC)
+	if idx, ok := out.addedIndex[key]; ok {
+		out.AddedMACs[idx].ValueMAC = valueMAC
+		return
+	}
+	out.addedIndex[key] = len(out.AddedMACs)
 	out.AddedMACs = append(out.AddedMACs, store.AppStateMutationMAC{
 		IndexMAC: indexMAC,
 		ValueMAC: valueMAC,
