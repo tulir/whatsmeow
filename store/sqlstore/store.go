@@ -247,7 +247,7 @@ func (s *SQLStore) DeleteSession(ctx context.Context, address string) error {
 
 func (s *SQLStore) MigratePNToLID(ctx context.Context, pn, lid types.JID) error {
 	pnSignal := pn.SignalAddressUser()
-	if !s.migratedPNSessionsCache.Add(pnSignal) {
+	if s.migratedPNSessionsCache.Has(pnSignal) {
 		return nil
 	}
 	var sessionsUpdated, identityKeysUpdated, senderKeysUpdated int64
@@ -296,6 +296,9 @@ func (s *SQLStore) MigratePNToLID(ctx context.Context, pn, lid types.JID) error 
 	if err != nil {
 		return err
 	}
+	// Only remember successful migrations, so a failed attempt (for example due to
+	// a canceled context or a transient database error) is retried on the next call.
+	s.migratedPNSessionsCache.Add(pnSignal)
 	if sessionsUpdated > 0 || senderKeysUpdated > 0 || identityKeysUpdated > 0 {
 		s.log.Infof("Migrated %d sessions, %d identity keys and %d sender keys from %s to %s", sessionsUpdated, identityKeysUpdated, senderKeysUpdated, pnSignal, lidSignal)
 	} else {
