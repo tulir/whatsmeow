@@ -1021,6 +1021,7 @@ func getButtonAttributes(msg *waE2E.Message) waBinary.Attrs {
 const RemoveReactionText = ""
 
 func getEditAttribute(msg *waE2E.Message) types.EditAttribute {
+	msg = events.UnwrapMessage(msg)
 	switch {
 	case msg.EditedMessage != nil && msg.EditedMessage.Message != nil:
 		return getEditAttribute(msg.EditedMessage.Message)
@@ -1115,10 +1116,11 @@ func (cli *Client) getMessageContent(
 	if includeIdentity {
 		content = append(content, cli.makeDeviceIdentityNode())
 	}
+	unwrapped := events.UnwrapMessage(message)
 	switch msgAttrs["type"] {
 	case "poll":
 		pollType := "creation"
-		if message.PollUpdateMessage != nil {
+		if unwrapped.GetPollUpdateMessage() != nil {
 			pollType = "vote"
 		}
 		content = append(content, waBinary.Node{
@@ -1129,7 +1131,7 @@ func (cli *Client) getMessageContent(
 		})
 	case "event":
 		eventType := "creation"
-		if message.GetSecretEncryptedMessage().GetSecretEncType() == waE2E.SecretEncryptedMessage_EVENT_EDIT {
+		if unwrapped.GetSecretEncryptedMessage().GetSecretEncType() == waE2E.SecretEncryptedMessage_EVENT_EDIT {
 			eventType = "edit"
 		}
 		content = append(content, waBinary.Node{
@@ -1207,7 +1209,7 @@ func (cli *Client) prepareMessageNode(
 		attrs["edit"] = string(editAttr)
 		encAttrs["decrypt-fail"] = string(events.DecryptFailHide)
 	}
-	if msgType == "reaction" || message.GetPollUpdateMessage() != nil {
+	if msgType == "reaction" || events.UnwrapMessage(message).GetPollUpdateMessage() != nil {
 		encAttrs["decrypt-fail"] = string(events.DecryptFailHide)
 	}
 
