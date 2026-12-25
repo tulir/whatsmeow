@@ -257,7 +257,13 @@ func (cli *Client) GetUserInfo(ctx context.Context, jids []types.JID) (map[types
 		status, _ := child.GetChildByTag("status").Content.([]byte)
 		info.Status = string(status)
 		info.PictureID, _ = child.GetChildByTag("picture").Attrs["id"].(string)
-		info.Devices = parseDeviceList(jid, child.GetChildByTag("devices"))
+		devicesNode := child.GetChildByTag("devices")
+		info.Devices = parseDeviceList(jid, devicesNode)
+		if keyIndexNode, ok := devicesNode.GetOptionalChildByTag("key-index-list"); ok {
+			if ts := keyIndexNode.AttrGetter().OptionalUnixTime("ts"); ts.Unix() > 0 {
+				info.KeyIndexTimestamp = ts
+			}
+		}
 
 		lidTag := child.GetChildByTag("lid")
 		info.LID = lidTag.AttrGetter().OptionalJIDOrEmpty("val")

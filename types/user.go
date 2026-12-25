@@ -29,11 +29,12 @@ type VerifiedName struct {
 
 // UserInfo contains info about a WhatsApp user.
 type UserInfo struct {
-	VerifiedName *VerifiedName
-	Status       string
-	PictureID    string
-	Devices      []JID
-	LID          JID
+	VerifiedName      *VerifiedName
+	Status            string
+	PictureID         string
+	Devices           []JID
+	LID               JID
+	KeyIndexTimestamp time.Time
 }
 
 type BotListInfo struct {
