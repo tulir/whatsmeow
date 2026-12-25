@@ -34,6 +34,8 @@ func Decrypt(key, iv, ciphertext []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
+	} else if len(iv) != aes.BlockSize {
+		return nil, fmt.Errorf("invalid IV length: expected %d, got %d", aes.BlockSize, len(iv))
 	} else if len(ciphertext) == 0 || len(ciphertext)%aes.BlockSize != 0 {
 		return nil, fmt.Errorf("ciphertext isn't a multiple of block size: %d / %d", len(ciphertext), aes.BlockSize)
 	}
@@ -55,6 +57,8 @@ func DecryptFile(key, iv []byte, file File) error {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return err
+	} else if len(iv) != aes.BlockSize {
+		return fmt.Errorf("invalid IV length: expected %d, got %d", aes.BlockSize, len(iv))
 	}
 	cbc := cipher.NewCBCDecrypter(block, iv)
 	stat, err := file.Stat()
@@ -123,6 +127,8 @@ func Encrypt(key, iv, plaintext []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
+	} else if iv != nil && len(iv) != aes.BlockSize {
+		return nil, fmt.Errorf("invalid IV length: expected %d, got %d", aes.BlockSize, len(iv))
 	}
 
 	var ciphertext []byte
@@ -162,6 +168,8 @@ func EncryptStream(key, iv, macKey []byte, plaintext io.Reader, ciphertext io.Wr
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, nil, 0, 0, fmt.Errorf("failed to create cipher: %w", err)
+	} else if len(iv) != aes.BlockSize {
+		return nil, nil, 0, 0, fmt.Errorf("invalid IV length: expected %d, got %d", aes.BlockSize, len(iv))
 	}
 	cbc := cipher.NewCBCEncrypter(block, iv)
 
