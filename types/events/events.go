@@ -298,6 +298,7 @@ const (
 	UnavailableTypeUnknown    UnavailableType = ""
 	UnavailableTypeViewOnce   UnavailableType = "view_once"
 	UnavailableTypeSenderDrop UnavailableType = "sender_drop"
+	UnavailableTypeHosted     UnavailableType = "hosted"
 )
 
 // UndecryptableMessage is emitted when receiving a new message that failed to decrypt.

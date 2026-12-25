@@ -213,9 +213,13 @@ func (cli *Client) handleRetryReceipt(ctx context.Context, receipt *events.Recei
 	ag := retryChild.AttrGetter()
 	messageID := ag.String("id")
 	timestamp := ag.UnixTime("t")
-	retryCount := ag.Int("count")
+	retryCount := ag.OptionalInt("count")
 	if !ag.OK() {
 		return ag.Error()
+	}
+	if retryCount >= 5 {
+		cli.Log.Warnf("Refusing retry receipt #%d for %s from %s: max retry count reached", retryCount, messageID, receipt.Sender)
+		return nil
 	}
 	msg, err := cli.getMessageForRetry(ctx, receipt, messageID)
 	if err != nil {
@@ -363,7 +367,9 @@ func (cli *Client) handleRetryReceipt(ctx context.Context, receipt *events.Recei
 	if err != nil {
 		return fmt.Errorf("failed to encrypt message for retry: %w", err)
 	}
-	encrypted.Attrs["count"] = retryCount
+	if retryCount > 0 {
+		encrypted.Attrs["count"] = retryCount
+	}
 
 	attrs := waBinary.Attrs{
 		"to":   node.Attrs["from"],
@@ -453,6 +459,10 @@ func (cli *Client) delayedRequestMessageFromPhone(info *types.MessageInfo) {
 
 func (cli *Client) immediateRequestMessageFromPhone(ctx context.Context, info *types.MessageInfo) {
 	if !cli.AutomaticMessageRerequestFromPhone || cli.MessengerConfig != nil {
+		return
+	}
+	if !info.Timestamp.IsZero() && time.Since(info.Timestamp) > 14*24*time.Hour {
+		cli.Log.Debugf("Not requesting message %s from phone: message is older than 14 days", info.ID)
 		return
 	}
 	_, err := cli.SendPeerMessage(ctx, cli.BuildUnavailableMessageRequest(info.Chat, info.Sender, info.ID))

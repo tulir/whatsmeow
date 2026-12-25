@@ -1062,11 +1062,11 @@ func (cli *Client) preparePeerMessageNode(
 		"category": "peer",
 		"to":       to,
 	}
-	if message.GetProtocolMessage().GetType() == waE2E.ProtocolMessage_APP_STATE_SYNC_KEY_REQUEST {
-		attrs["push_priority"] = "high"
-	} else if message.GetProtocolMessage().GetPeerDataOperationRequestMessage().GetPeerDataOperationRequestType() == waE2E.PeerDataOperationRequestType_HISTORY_SYNC_ON_DEMAND {
+	if message.GetProtocolMessage().GetPeerDataOperationRequestMessage().GetPeerDataOperationRequestType() == waE2E.PeerDataOperationRequestType_HISTORY_SYNC_ON_DEMAND {
 		attrs["push_priority"] = "high_force"
 		attrs["privacy_sensitive"] = "1"
+	} else {
+		attrs["push_priority"] = "high"
 	}
 	start := time.Now()
 	plaintext, err := proto.Marshal(message)
