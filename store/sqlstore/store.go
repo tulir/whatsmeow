@@ -683,7 +683,9 @@ func (s *SQLStore) PutAllContactNames(ctx context.Context, contacts []store.Cont
 		return nil
 	}
 	origLen := len(contacts)
-	// Deduplication keeps the first entry, but the last one is the newest
+	// Deduplication keeps the first entry, but the last one is the newest.
+	// Clone so reversing and deduplicating don't modify the caller's slice.
+	contacts = slices.Clone(contacts)
 	slices.Reverse(contacts)
 	contacts = exslices.DeduplicateUnsortedOverwriteFunc(contacts, func(t store.ContactEntry) types.JID {
 		return t.JID
