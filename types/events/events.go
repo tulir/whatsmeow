@@ -390,8 +390,27 @@ func UnwrapMessage(evt *waE2E.Message) *waE2E.Message {
 }
 
 // UnwrapRaw fills the Message, IsEphemeral and IsViewOnce fields based on the raw message in the RawMessage field.
+// Wrappers nested inside other wrappers are unwrapped as well.
 func (evt *Message) UnwrapRaw() *Message {
 	evt.Message = evt.RawMessage
+	// Limit the number of iterations to avoid looping forever on malformed input.
+	for range maxMessageUnwrapDepth {
+		if !evt.unwrapRawLayer() {
+			break
+		}
+	}
+	if evt.Message != nil && evt.RawMessage != nil && evt.Message.MessageContextInfo == nil && evt.RawMessage.MessageContextInfo != nil {
+		evt.Message.MessageContextInfo = evt.RawMessage.MessageContextInfo
+	}
+	return evt
+}
+
+// maxMessageUnwrapDepth is the maximum number of nested wrappers UnwrapRaw will remove.
+const maxMessageUnwrapDepth = 16
+
+// unwrapRawLayer unwraps the wrappers in evt.Message in the original order and reports whether evt.Message changed.
+func (evt *Message) unwrapRawLayer() bool {
+	msg := evt.Message
 	if evt.Message.GetDeviceSentMessage().GetMessage() != nil {
 		evt.Info.DeviceSentMeta = &types.DeviceSentMeta{
 			DestinationJID: evt.Message.GetDeviceSentMessage().GetDestinationJID(),
@@ -450,10 +469,7 @@ func (evt *Message) UnwrapRaw() *Message {
 		evt.Message = evt.Message.GetEditedMessage().GetMessage()
 		evt.IsEdit = true
 	}
-	if evt.Message != nil && evt.RawMessage != nil && evt.Message.MessageContextInfo == nil && evt.RawMessage.MessageContextInfo != nil {
-		evt.Message.MessageContextInfo = evt.RawMessage.MessageContextInfo
-	}
-	return evt
+	return evt.Message != msg
 }
 
 // Deprecated: use types.ReceiptType directly
