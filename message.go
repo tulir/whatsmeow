@@ -359,7 +359,11 @@ func (cli *Client) decryptMessages(ctx context.Context, info *types.MessageInfo,
 	}()
 	unavailableNode, ok := node.GetOptionalChildByTag("unavailable")
 	if ok && len(node.GetChildrenByTag("enc")) == 0 {
-		uType := events.UnavailableType(unavailableNode.AttrGetter().String("type"))
+		uag := unavailableNode.AttrGetter()
+		uType := events.UnavailableType(uag.OptionalString("type"))
+		if uType == "" && uag.OptionalBool("hosted") {
+			uType = events.UnavailableTypeHosted
+		}
 		cli.Log.Warnf("Unavailable message %s from %s (type: %q)", info.ID, info.SourceString(), uType)
 		handlerFailed := cli.dispatchEvent(&events.UndecryptableMessage{Info: *info, IsUnavailable: true, UnavailableType: uType})
 		if handlerFailed {
@@ -367,7 +371,7 @@ func (cli *Client) decryptMessages(ctx context.Context, info *types.MessageInfo,
 			return
 		}
 		cli.backgroundIfAsyncAck(func() {
-			if uType != events.UnavailableTypeViewOnce && uType != events.UnavailableTypeSenderDrop {
+			if uType != events.UnavailableTypeViewOnce && uType != events.UnavailableTypeSenderDrop && uType != events.UnavailableTypeHosted {
 				cli.immediateRequestMessageFromPhone(ctx, info)
 			}
 			cli.sendAck(ctx, node, 0)
@@ -934,7 +938,7 @@ func (cli *Client) handlePlaceholderResendResponse(msg *waE2E.PeerDataOperationR
 	for i, part := range parts {
 		var webMsg waWeb.WebMessageInfo
 		if resp := part.GetPlaceholderMessageResendResponse(); resp == nil {
-			cli.Log.Warnf("Missing response in item #%d of response to %s", i+1, reqID)
+			cli.Log.Warnf("Missing response in item #%d of response to %s (result: %v)", i+1, reqID, part.MediaUploadResult)
 		} else if err := proto.Unmarshal(resp.GetWebMessageInfoBytes(), &webMsg); err != nil {
 			cli.Log.Warnf("Failed to unmarshal protobuf web message in item #%d of response to %s: %v", i+1, reqID, err)
 		} else if msgEvt, err := cli.ParseWebMessage(types.EmptyJID, &webMsg); err != nil {
