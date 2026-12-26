@@ -226,6 +226,9 @@ func (c *Container) NewDevice() *store.Device {
 // ErrDeviceIDMustBeSet is the error returned by PutDevice if you try to save a device before knowing its JID.
 var ErrDeviceIDMustBeSet = errors.New("device JID must be known before accessing database")
 
+// ErrDeviceNotReady is the error returned by PutDevice if the device is missing keys or account data.
+var ErrDeviceNotReady = errors.New("device is missing required keys or account data")
+
 // Close will close the container's database
 func (c *Container) Close() error {
 	if c != nil && c.db != nil {
@@ -237,8 +240,17 @@ func (c *Container) Close() error {
 // PutDevice stores the given device in this database. This should be called through Device.Save()
 // (which usually doesn't need to be called manually, as the library does that automatically when relevant).
 func (c *Container) PutDevice(ctx context.Context, device *store.Device) error {
+	if device == nil {
+		return ErrDeviceNotReady
+	}
 	if device.ID == nil {
 		return ErrDeviceIDMustBeSet
+	}
+	if device.NoiseKey == nil || device.NoiseKey.Priv == nil ||
+		device.IdentityKey == nil || device.IdentityKey.Priv == nil ||
+		device.SignedPreKey == nil || device.SignedPreKey.Priv == nil || device.SignedPreKey.Signature == nil ||
+		device.Account == nil {
+		return ErrDeviceNotReady
 	}
 	_, err := c.db.Exec(ctx, insertDeviceQuery,
 		device.ID, device.LID, device.RegistrationID, device.NoiseKey.Priv[:], device.IdentityKey.Priv[:],
