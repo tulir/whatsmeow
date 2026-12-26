@@ -25,19 +25,28 @@ import (
 // WAVersionContainer is a container for a WhatsApp web version number.
 type WAVersionContainer [3]uint32
 
+func parseVersionPart(part string) (uint32, error) {
+	// Reject negative values and values that do not fit in uint32.
+	n, err := strconv.ParseUint(part, 10, 32)
+	if err != nil {
+		return 0, err
+	}
+	return uint32(n), nil
+}
+
 // ParseVersion parses a version string (three dot-separated numbers) into a WAVersionContainer.
 func ParseVersion(version string) (parsed WAVersionContainer, err error) {
-	var part1, part2, part3 int
+	var part1, part2, part3 uint32
 	if parts := strings.Split(version, "."); len(parts) != 3 {
 		err = fmt.Errorf("'%s' doesn't contain three dot-separated parts", version)
-	} else if part1, err = strconv.Atoi(parts[0]); err != nil {
-		err = fmt.Errorf("first part of '%s' is not a number: %w", version, err)
-	} else if part2, err = strconv.Atoi(parts[1]); err != nil {
-		err = fmt.Errorf("second part of '%s' is not a number: %w", version, err)
-	} else if part3, err = strconv.Atoi(parts[2]); err != nil {
-		err = fmt.Errorf("third part of '%s' is not a number: %w", version, err)
+	} else if part1, err = parseVersionPart(parts[0]); err != nil {
+		err = fmt.Errorf("first part of '%s' is not a valid version number: %w", version, err)
+	} else if part2, err = parseVersionPart(parts[1]); err != nil {
+		err = fmt.Errorf("second part of '%s' is not a valid version number: %w", version, err)
+	} else if part3, err = parseVersionPart(parts[2]); err != nil {
+		err = fmt.Errorf("third part of '%s' is not a valid version number: %w", version, err)
 	} else {
-		parsed = WAVersionContainer{uint32(part1), uint32(part2), uint32(part3)}
+		parsed = WAVersionContainer{part1, part2, part3}
 	}
 	return
 }
