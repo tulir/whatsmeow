@@ -122,7 +122,7 @@ func (cli *Client) SendMediaRetryReceipt(ctx context.Context, message *types.Mes
 // See Client.SendMediaRetryReceipt for more info on how to use this.
 func DecryptMediaRetryNotification(evt *events.MediaRetry, mediaKey []byte) (*waMmsRetry.MediaRetryNotification, error) {
 	var notif waMmsRetry.MediaRetryNotification
-	if evt.Error != nil && evt.Ciphertext == nil {
+	if evt.Error != nil && len(evt.Ciphertext) == 0 {
 		if evt.Error.Code == 2 {
 			return nil, ErrMediaNotAvailableOnPhone
 		}
@@ -158,8 +158,12 @@ func parseMediaRetryNotification(node *waBinary.Node) (*events.MediaRetry, error
 
 	errNode, ok := node.GetOptionalChildByTag("error")
 	if ok {
+		errAG := errNode.AttrGetter()
 		evt.Error = &events.MediaRetryError{
-			Code: errNode.AttrGetter().Int("code"),
+			Code: errAG.Int("code"),
+		}
+		if !errAG.OK() {
+			return nil, fmt.Errorf("invalid attributes in <error> tag: %w", errAG.Error())
 		}
 		return &evt, nil
 	}
