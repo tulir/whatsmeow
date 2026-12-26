@@ -12,7 +12,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 
@@ -204,34 +203,40 @@ func (s *CachedLIDMap) PutLIDMapping(ctx context.Context, lid, pn types.JID) err
 	if ok && cachedLID == lid.User {
 		return nil
 	}
-	return s.db.DoTxn(ctx, nil, func(ctx context.Context) error {
+	err := s.db.DoTxn(ctx, nil, func(ctx context.Context) error {
 		return s.unlockedPutLIDMapping(ctx, lid, pn)
 	})
+	if err != nil {
+		return err
+	}
+	s.putCacheMappingLocked(lid, pn)
+	return nil
 }
 
 func (s *CachedLIDMap) PutManyLIDMappings(ctx context.Context, mappings []store.LIDMapping) error {
 	s.lidCacheLock.Lock()
 	defer s.lidCacheLock.Unlock()
-	mappings = slices.DeleteFunc(mappings, func(mapping store.LIDMapping) bool {
+	filtered := make([]store.LIDMapping, 0, len(mappings))
+	for _, mapping := range mappings {
 		if mapping.LID.Server != types.HiddenUserServer || mapping.PN.Server != types.DefaultUserServer {
 			zerolog.Ctx(ctx).Debug().
 				Stringer("entry_lid", mapping.LID).
 				Stringer("entry_pn", mapping.PN).
 				Msg("Ignoring invalid entry in PutManyLIDMappings")
-			return true
+			continue
 		}
 		cachedLID, ok := s.pnToLIDCache[mapping.PN.User]
 		if ok && cachedLID == mapping.LID.User {
-			return true
+			continue
 		}
-		return false
-	})
-	mappings = exslices.DeduplicateUnsortedOverwrite(mappings)
-	if len(mappings) == 0 {
+		filtered = append(filtered, mapping)
+	}
+	filtered = exslices.DeduplicateUnsortedOverwrite(filtered)
+	if len(filtered) == 0 {
 		return nil
 	}
-	return s.db.DoTxn(ctx, nil, func(ctx context.Context) error {
-		for _, mapping := range mappings {
+	err := s.db.DoTxn(ctx, nil, func(ctx context.Context) error {
+		for _, mapping := range filtered {
 			err := s.unlockedPutLIDMapping(ctx, mapping.LID, mapping.PN)
 			if err != nil {
 				return err
@@ -239,6 +244,13 @@ func (s *CachedLIDMap) PutManyLIDMappings(ctx context.Context, mappings []store.
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	for _, mapping := range filtered {
+		s.putCacheMappingLocked(mapping.LID, mapping.PN)
+	}
+	return nil
 }
 
 func (s *CachedLIDMap) unlockedPutLIDMapping(ctx context.Context, lid, pn types.JID) error {
@@ -253,6 +265,10 @@ func (s *CachedLIDMap) unlockedPutLIDMapping(ctx context.Context, lid, pn types.
 	if err != nil {
 		return err
 	}
+	return nil
+}
+
+func (s *CachedLIDMap) putCacheMappingLocked(lid, pn types.JID) {
 	oldLID := s.pnToLIDCache[pn.User]
 	oldPN := s.lidToPNCache[lid.User]
 	s.pnToLIDCache[pn.User] = lid.User
@@ -263,5 +279,4 @@ func (s *CachedLIDMap) unlockedPutLIDMapping(ctx context.Context, lid, pn types.
 	if oldLID != "" && oldLID != lid.User && s.lidToPNCache[oldLID] == pn.User {
 		delete(s.lidToPNCache, oldLID)
 	}
-	return nil
 }
