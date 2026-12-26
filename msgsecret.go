@@ -331,7 +331,7 @@ func (cli *Client) DecryptSecretEncryptedMessage(ctx context.Context, evt *event
 	case waE2E.SecretEncryptedMessage_POLL_EDIT:
 		secretType = EncSecretPollEdit
 	case waE2E.SecretEncryptedMessage_POLL_ADD_OPTION:
-		secretType = EncSecretPollEdit
+		secretType = EncSecretPollAddOption
 	case waE2E.SecretEncryptedMessage_MESSAGE_EDIT:
 		secretType = EncSecretMessageEdit
 	default:
@@ -350,6 +350,28 @@ func (cli *Client) DecryptSecretEncryptedMessage(ctx context.Context, evt *event
 		msg.MessageContextInfo = evt.Message.MessageContextInfo
 	}
 	return &msg, nil
+}
+
+func DecryptConditionalRevealMessage(msg *waE2E.ConditionalRevealMessage, revealKey []byte) (*waE2E.Message, error) {
+	if msg == nil {
+		return nil, ErrNotConditionalRevealMessage
+	}
+	if len(revealKey) != 32 {
+		return nil, fmt.Errorf("invalid conditional reveal key length %d", len(revealKey))
+	}
+	if len(msg.GetEncIV()) != 12 {
+		return nil, fmt.Errorf("invalid conditional reveal IV length %d", len(msg.GetEncIV()))
+	}
+	plaintext, err := gcmutil.Decrypt(revealKey, msg.GetEncIV(), msg.GetEncPayload(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decrypt conditional reveal message: %w", err)
+	}
+	var inner waE2E.Message
+	err = proto.Unmarshal(plaintext, &inner)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode conditional reveal message protobuf: %w", err)
+	}
+	return &inner, nil
 }
 
 func getKeyFromInfo(msgInfo *types.MessageInfo) *waCommon.MessageKey {

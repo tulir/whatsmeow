@@ -188,6 +188,24 @@ func (cli *Client) parseMsgBotInfo(node waBinary.Node) (botInfo types.MsgBotInfo
 	return
 }
 
+func parseScheduledRevealKey(content any) ([]byte, error) {
+	raw, ok := content.([]byte)
+	if !ok {
+		return nil, fmt.Errorf("unexpected scheduled message reveal key content type %T", content)
+	}
+	if len(raw) == 32 {
+		return bytes.Clone(raw), nil
+	}
+	if len(raw) == 64 {
+		decoded := make([]byte, 32)
+		if _, err := hex.Decode(decoded, raw); err != nil {
+			return nil, fmt.Errorf("invalid hex scheduled message reveal key: %w", err)
+		}
+		return decoded, nil
+	}
+	return nil, fmt.Errorf("unexpected scheduled message reveal key length %d", len(raw))
+}
+
 func (cli *Client) parseMsgMetaInfo(node waBinary.Node) (metaInfo types.MsgMetaInfo, err error) {
 	metaNode := node.GetChildByTag("meta")
 
@@ -201,6 +219,40 @@ func (cli *Client) parseMsgMetaInfo(node waBinary.Node) (metaInfo types.MsgMetaI
 	}
 	metaInfo.ThreadMessageID = types.MessageID(ag.OptionalString("thread_msg_id"))
 	metaInfo.ThreadMessageSenderJID = ag.OptionalJIDOrEmpty("thread_msg_sender_jid")
+	if ag.OptionalString("type") == "scheduled_message" {
+		st := ag.UnixTime("st")
+		if err = ag.Error(); err != nil {
+			return
+		}
+		if st.IsZero() || st.Unix() <= 0 {
+			err = fmt.Errorf("scheduled_message meta has non-positive st")
+			return
+		}
+		keyNode, hasKey := metaNode.GetOptionalChildByTag("key")
+		if !hasKey {
+			err = fmt.Errorf("scheduled_message meta missing <key> child")
+			return
+		}
+		keyAG := keyNode.AttrGetter()
+		rkid := keyAG.String("rkid")
+		if err = keyAG.Error(); err != nil {
+			return
+		}
+		if rkid == "" {
+			err = fmt.Errorf("scheduled_message meta key has empty rkid")
+			return
+		}
+		var revealKey []byte
+		revealKey, err = parseScheduledRevealKey(keyNode.Content)
+		if err != nil {
+			return
+		}
+		metaInfo.ScheduledMessage = &types.ScheduledMessageMeta{
+			ScheduledTimestamp: st,
+			RevealKeyID:        rkid,
+			RevealKey:          revealKey,
+		}
+	}
 	err = ag.Error()
 	return
 }
@@ -315,7 +367,9 @@ func (cli *Client) decryptMessages(ctx context.Context, info *types.MessageInfo,
 			return
 		}
 		cli.backgroundIfAsyncAck(func() {
-			cli.immediateRequestMessageFromPhone(ctx, info)
+			if uType != events.UnavailableTypeViewOnce && uType != events.UnavailableTypeSenderDrop {
+				cli.immediateRequestMessageFromPhone(ctx, info)
+			}
 			cli.sendAck(ctx, node, 0)
 		})
 		return
@@ -399,6 +453,12 @@ func (cli *Client) decryptMessages(ctx context.Context, info *types.MessageInfo,
 		} else if errors.Is(err, signalerror.ErrOldCounter) {
 			cli.Log.Warnf("Ignoring message %s from %s: %v", info.ID, info.SourceString(), err)
 			continue
+		} else if err != nil && encType == "msmsg" && info.Chat == types.MetaAISideChatJID {
+			cli.Log.Debugf("Ignoring undecryptable message %s in Meta AI side chat: %v", info.ID, err)
+			cli.backgroundIfAsyncAck(func() {
+				cli.sendAck(ctx, node, NackMissingMessageSecret)
+			})
+			return
 		} else if err != nil {
 			cli.Log.Warnf("Error decrypting message %s from %s: %v", info.ID, info.SourceString(), err)
 			if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, ErrEventBufferDB) {
