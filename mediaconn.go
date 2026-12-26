@@ -47,7 +47,7 @@ func (cli *Client) refreshMediaConn(ctx context.Context, force bool) (*MediaConn
 	}
 	cli.mediaConnLock.Lock()
 	defer cli.mediaConnLock.Unlock()
-	if cli.mediaConnCache == nil || force || time.Now().After(cli.mediaConnCache.Expiry()) {
+	if cli.mediaConnCache == nil || len(cli.mediaConnCache.Hosts) == 0 || force || time.Now().After(cli.mediaConnCache.Expiry()) {
 		var err error
 		cli.mediaConnCache, err = cli.queryMediaConn(ctx)
 		if err != nil {
@@ -66,7 +66,12 @@ func (cli *Client) queryMediaConn(ctx context.Context) (*MediaConn, error) {
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to query media connections: %w", err)
-	} else if len(resp.GetChildren()) == 0 || resp.GetChildren()[0].Tag != "media_conn" {
+	}
+	return cli.parseMediaConn(resp)
+}
+
+func (cli *Client) parseMediaConn(resp *waBinary.Node) (*MediaConn, error) {
+	if len(resp.GetChildren()) == 0 || resp.GetChildren()[0].Tag != "media_conn" {
 		return nil, fmt.Errorf("failed to query media connections: unexpected child tag")
 	}
 	respMC := resp.GetChildren()[0]
@@ -82,16 +87,25 @@ func (cli *Client) queryMediaConn(ctx context.Context) (*MediaConn, error) {
 	}
 	for _, child := range respMC.GetChildren() {
 		if child.Tag != "host" {
-			cli.Log.Warnf("Unexpected child in media_conn element: %s", &child)
+			if cli != nil && cli.Log != nil {
+				cli.Log.Warnf("Unexpected child in media_conn element: %s", &child)
+			}
 			continue
 		}
 		cag := child.AttrGetter()
-		mc.Hosts = append(mc.Hosts, MediaConnHost{
-			Hostname: cag.String("hostname"),
-		})
+		hostname := cag.String("hostname")
 		if !cag.OK() {
-			return nil, fmt.Errorf("failed to parse media connection host: %+v", ag.Errors)
+			return nil, fmt.Errorf("failed to parse media connection host: %+v", cag.Errors)
 		}
+		if hostname == "" {
+			return nil, fmt.Errorf("failed to parse media connection host: empty hostname")
+		}
+		mc.Hosts = append(mc.Hosts, MediaConnHost{
+			Hostname: hostname,
+		})
+	}
+	if len(mc.Hosts) == 0 {
+		return nil, fmt.Errorf("failed to parse media connections: no hosts returned")
 	}
 	return &mc, nil
 }
