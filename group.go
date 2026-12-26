@@ -50,12 +50,18 @@ type ReqCreateGroup struct {
 	types.GroupParent
 	// Set LinkedParentJID to create a group inside a community.
 	types.GroupLinkedParent
+	// Set IsHiddenSubGroup together with LinkedParentJID to create a hidden community subgroup,
+	// i.e. one that community members who aren't in the group can't see. This can't be changed later.
+	types.GroupIsHiddenSub
 }
 
 // CreateGroup creates a group on WhatsApp with the given name and participants.
 //
 // See ReqCreateGroup for parameters.
 func (cli *Client) CreateGroup(ctx context.Context, req ReqCreateGroup) (*types.GroupInfo, error) {
+	if req.IsHiddenSubGroup && (req.IsParent || req.LinkedParentJID.IsEmpty()) {
+		return nil, ErrHiddenSubGroupWithoutParent
+	}
 	participantNodes := make([]waBinary.Node, len(req.Participants), len(req.Participants)+2)
 	participantNodes = append(participantNodes, waBinary.Node{
 		Tag:     "member_add_mode",
@@ -110,6 +116,9 @@ func (cli *Client) CreateGroup(ctx context.Context, req ReqCreateGroup) (*types.
 			Tag:   "linked_parent",
 			Attrs: waBinary.Attrs{"jid": req.LinkedParentJID},
 		})
+		if req.IsHiddenSubGroup {
+			participantNodes = append(participantNodes, waBinary.Node{Tag: "hidden_group"})
+		}
 	}
 	if req.IsLocked {
 		participantNodes = append(participantNodes, waBinary.Node{Tag: "locked"})
@@ -178,15 +187,32 @@ func (cli *Client) UnlinkGroup(ctx context.Context, parent, child types.JID) err
 //
 // To create a new group within a community, set LinkedParentJID in the CreateGroup request.
 func (cli *Client) LinkGroup(ctx context.Context, parent, child types.JID) error {
+	return cli.linkGroup(ctx, parent, child, false)
+}
+
+// LinkGroupHidden adds an existing group as a hidden child group in a community,
+// i.e. one that community members who aren't in the group can't see.
+//
+// The visibility of a subgroup is set when it's linked and can't be changed afterwards.
+// To create a new hidden group within a community, set LinkedParentJID and IsHiddenSubGroup in the CreateGroup request.
+func (cli *Client) LinkGroupHidden(ctx context.Context, parent, child types.JID) error {
+	return cli.linkGroup(ctx, parent, child, true)
+}
+
+func (cli *Client) linkGroup(ctx context.Context, parent, child types.JID, hidden bool) error {
+	groupNode := waBinary.Node{
+		Tag:   "group",
+		Attrs: waBinary.Attrs{"jid": child},
+	}
+	if hidden {
+		groupNode.Content = []waBinary.Node{{Tag: "hidden_group"}}
+	}
 	_, err := cli.sendGroupIQ(ctx, iqSet, parent, waBinary.Node{
 		Tag: "links",
 		Content: []waBinary.Node{{
-			Tag:   "link",
-			Attrs: waBinary.Attrs{"link_type": string(types.GroupLinkChangeTypeSub)},
-			Content: []waBinary.Node{{
-				Tag:   "group",
-				Attrs: waBinary.Attrs{"jid": child},
-			}},
+			Tag:     "link",
+			Attrs:   waBinary.Attrs{"link_type": string(types.GroupLinkChangeTypeSub)},
+			Content: []waBinary.Node{groupNode},
 		}},
 	})
 	return err
@@ -795,6 +821,8 @@ func (cli *Client) parseGroupNode(groupNode *waBinary.Node) (*types.GroupInfo, e
 			group.LinkedParentJID = childAG.JID("jid")
 		case "default_sub_group":
 			group.IsDefaultSubGroup = true
+		case "hidden_group":
+			group.IsHiddenSubGroup = true
 		case "parent":
 			group.IsParent = true
 			group.DefaultMembershipApprovalMode = childAG.OptionalString("default_membership_approval_mode")
@@ -830,6 +858,9 @@ func parseGroupLinkTargetNode(groupNode *waBinary.Node) (types.GroupLinkTarget, 
 		},
 		GroupIsDefaultSub: types.GroupIsDefaultSub{
 			IsDefaultSubGroup: groupNode.GetChildByTag("default_sub_group").Tag == "default_sub_group",
+		},
+		GroupIsHiddenSub: types.GroupIsHiddenSub{
+			IsHiddenSubGroup: groupNode.GetChildByTag("hidden_group").Tag == "hidden_group",
 		},
 	}, ag.Error()
 }

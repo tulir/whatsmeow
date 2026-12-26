@@ -87,6 +87,8 @@ var (
 	ErrNotInGroup = errors.New("you're not participating in that group")
 	// ErrGroupNotFound is returned by group info getting methods if the group doesn't exist (status code 404).
 	ErrGroupNotFound = errors.New("that group does not exist")
+	// ErrHiddenSubGroupWithoutParent is returned by CreateGroup if IsHiddenSubGroup is set without LinkedParentJID.
+	ErrHiddenSubGroupWithoutParent = errors.New("hidden subgroups can only be created inside a community (LinkedParentJID must be set)")
 	// ErrInviteLinkInvalid is returned by methods that use group invite links if the invite link is malformed.
 	ErrInviteLinkInvalid = errors.New("that group invite link is not valid")
 	// ErrInviteLinkRevoked is returned by methods that use group invite links if the invite link was valid, but has been revoked and can no longer be used.
