@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -1047,6 +1048,15 @@ func (cli *Client) dispatchEvent(evt any) (handlerFailed bool) {
 	return false
 }
 
+// unixSecondsToTime converts a protobuf uint64 seconds timestamp.
+// Values above math.MaxInt64 would wrap to a negative Unix time, so they map to the epoch instead.
+func unixSecondsToTime(seconds uint64) time.Time {
+	if seconds > math.MaxInt64 {
+		return time.Unix(0, 0)
+	}
+	return time.Unix(int64(seconds), 0)
+}
+
 // ParseWebMessage parses a WebMessageInfo object into *events.Message to match what real-time messages have.
 //
 // The chat JID can be found in the Conversation data:
@@ -1072,7 +1082,7 @@ func (cli *Client) ParseWebMessage(chatJID types.JID, webMsg *waWeb.WebMessageIn
 		},
 		ID:        webMsg.GetKey().GetID(),
 		PushName:  webMsg.GetPushName(),
-		Timestamp: time.Unix(int64(webMsg.GetMessageTimestamp()), 0),
+		Timestamp: unixSecondsToTime(webMsg.GetMessageTimestamp()),
 	}
 	if info.IsFromMe {
 		if webMsg.GetOriginalSelfAuthorUserJIDString() != "" {
@@ -1104,9 +1114,10 @@ func (cli *Client) ParseWebMessage(chatJID types.JID, webMsg *waWeb.WebMessageIn
 		info.MsgMetaInfo.ThreadMessageSenderJID, _ = types.ParseJID(pk.GetParticipant())
 	}
 	if smm := webMsg.GetScheduledMessageMetadata(); smm != nil && info.IsFromMe &&
-		smm.GetRevealKeyID() != "" && len(smm.GetRevealKey()) == 32 && smm.GetScheduledTime() > 0 {
+		smm.GetRevealKeyID() != "" && len(smm.GetRevealKey()) == 32 && smm.GetScheduledTime() > 0 &&
+		smm.GetScheduledTime() <= math.MaxInt64 {
 		info.MsgMetaInfo.ScheduledMessage = &types.ScheduledMessageMeta{
-			ScheduledTimestamp: time.Unix(int64(smm.GetScheduledTime()), 0),
+			ScheduledTimestamp: unixSecondsToTime(smm.GetScheduledTime()),
 			RevealKeyID:        smm.GetRevealKeyID(),
 			RevealKey:          smm.GetRevealKey(),
 		}
