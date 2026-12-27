@@ -69,6 +69,24 @@ func (cli *Client) handleEncryptedMessage(ctx context.Context, node *waBinary.No
 	}
 }
 
+// isOwnUser reports whether jid belongs to the logged-in account.
+//
+// The user part alone isn't enough: a phone number and a LID are different
+// address spaces, so a phone number that happens to have the same digits as our
+// LID (or a LID with the same digits as our phone number) belongs to someone
+// else. An empty user never matches, even when our own LID isn't known yet.
+func isOwnUser(jid, ownID, ownLID types.JID) bool {
+	if jid.User == "" {
+		return false
+	}
+	switch jid.Server {
+	case types.HiddenUserServer, types.HostedLIDServer:
+		return !ownLID.IsEmpty() && jid.User == ownLID.User
+	default:
+		return jid.User == ownID.User
+	}
+}
+
 func (cli *Client) parseMessageSource(node *waBinary.Node, requireParticipant bool) (source types.MessageSource, err error) {
 	clientID := cli.getOwnID()
 	clientLID := cli.getOwnLID()
@@ -91,9 +109,7 @@ func (cli *Client) parseMessageSource(node *waBinary.Node, requireParticipant bo
 		if source.SenderAlt.IsEmpty() && source.AddressingMode != types.AddressingModeLID {
 			source.SenderAlt = ag.OptionalJIDOrEmpty("participant_lid")
 		}
-		if source.Sender.User == clientID.User || source.Sender.User == clientLID.User {
-			source.IsFromMe = true
-		}
+		source.IsFromMe = isOwnUser(source.Sender, clientID, clientLID)
 		if from.Server == types.BroadcastServer {
 			source.BroadcastListOwner = ag.OptionalJIDOrEmpty("recipient")
 			participants, ok := node.GetOptionalChildByTag("participants")
@@ -124,7 +140,7 @@ func (cli *Client) parseMessageSource(node *waBinary.Node, requireParticipant bo
 		source.Chat = from
 		source.Sender = from
 		// TODO IsFromMe?
-	} else if from.User == clientID.User || from.User == clientLID.User {
+	} else if isOwnUser(from, clientID, clientLID) {
 		if from.Server == types.HostedServer {
 			from.Server = types.DefaultUserServer
 		} else if from.Server == types.HostedLIDServer {
