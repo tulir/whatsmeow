@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"runtime/debug"
 	"strconv"
 	"time"
@@ -1051,6 +1052,25 @@ func (cli *Client) storeMessageSecret(ctx context.Context, info *types.MessageIn
 	}
 }
 
+// privacyTokenFromHistory converts history-sync tctoken timestamps.
+// A token timestamp above math.MaxInt64 would wrap to a negative Unix time, so that token is skipped.
+// An out-of-range sender timestamp is left unset so it does not replace a stored sender timestamp.
+func privacyTokenFromHistory(userJID types.JID, conv *waHistorySync.Conversation) (store.PrivacyToken, bool) {
+	tokenTimestamp := conv.GetTcTokenTimestamp()
+	if tokenTimestamp > math.MaxInt64 {
+		return store.PrivacyToken{}, false
+	}
+	token := store.PrivacyToken{
+		User:      userJID,
+		Token:     conv.GetTcToken(),
+		Timestamp: time.Unix(int64(tokenTimestamp), 0),
+	}
+	if senderTimestamp := conv.GetTcTokenSenderTimestamp(); senderTimestamp <= math.MaxInt64 {
+		token.SenderTimestamp = time.Unix(int64(senderTimestamp), 0)
+	}
+	return token, true
+}
+
 func (cli *Client) storeHistoricalMessageSecrets(ctx context.Context, conversations []*waHistorySync.Conversation) {
 	var secrets []store.MessageSecretInsert
 	var privacyTokens []store.PrivacyToken
@@ -1075,12 +1095,9 @@ func (cli *Client) storeHistoricalMessageSecrets(ctx context.Context, conversati
 			}
 		}
 		if !userJID.IsEmpty() && conv.GetTcToken() != nil {
-			privacyTokens = append(privacyTokens, store.PrivacyToken{
-				User:            userJID,
-				Token:           conv.GetTcToken(),
-				Timestamp:       time.Unix(int64(conv.GetTcTokenTimestamp()), 0),
-				SenderTimestamp: time.Unix(int64(conv.GetTcTokenSenderTimestamp()), 0),
-			})
+			if token, ok := privacyTokenFromHistory(userJID, conv); ok {
+				privacyTokens = append(privacyTokens, token)
+			}
 		}
 		for _, msg := range conv.GetMessages() {
 			if secret := msg.GetMessage().GetMessageSecret(); secret != nil {
