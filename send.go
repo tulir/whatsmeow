@@ -1270,6 +1270,24 @@ func (cli *Client) makeDeviceIdentityNode() waBinary.Node {
 	}
 }
 
+// isOwnAccountDevice reports whether jid is a device of the logged-in account.
+//
+// The user part alone isn't enough: a phone number and a LID are different
+// address spaces, so a recipient whose phone number has the same digits as our
+// LID (or whose LID has the same digits as our phone number) is someone else.
+// An empty user never matches, even when our own LID isn't known yet.
+func isOwnAccountDevice(jid, ownID, ownLID types.JID) bool {
+	if jid.User == "" {
+		return false
+	}
+	switch jid.Server {
+	case types.HiddenUserServer, types.HostedLIDServer:
+		return !ownLID.IsEmpty() && jid.User == ownLID.User
+	default:
+		return jid.User == ownID.User
+	}
+}
+
 func (cli *Client) encryptMessageForDevices(
 	ctx context.Context,
 	allDevices []types.JID,
@@ -1331,7 +1349,7 @@ func (cli *Client) encryptMessageForDevices(
 		if jid == ownJID || jid == ownLID {
 			continue
 		}
-		if (jid.User == ownJID.User || jid.User == ownLID.User) && dsmPlaintext != nil {
+		if dsmPlaintext != nil && isOwnAccountDevice(jid, ownJID, ownLID) {
 			plaintext = dsmPlaintext
 		}
 		encrypted, isPreKey, err := cli.encryptMessageForDeviceAndWrap(
