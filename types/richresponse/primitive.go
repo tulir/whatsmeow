@@ -33,24 +33,25 @@ type Primitive interface {
 }
 
 var primitiveTypes = map[string]reflect.Type{
-	"GenAICodeUXPrimitive":            reflect.TypeFor[GenAICodeUXPrimitive](),
-	"GenAIMarkdownTextUXPrimitive":    reflect.TypeFor[GenAIMarkdownTextUXPrimitive](),
-	"GenATableUXPrimitive":            reflect.TypeFor[GenATableUXPrimitive](),
-	"GenAIBotProgressStatusPrimitive": reflect.TypeFor[GenAIBotProgressStatusPrimitive](),
-	"GenAILatexUXPrimitive":           reflect.TypeFor[GenAILatexUXPrimitive](),
-	"FOATextPrimitive":                reflect.TypeFor[FOATextPrimitive](),
-	"GenAIMetadataTextPrimitive":      reflect.TypeFor[GenAIMetadataTextPrimitive](),
-	"GenAIBotThinkingStatusPrimitive": reflect.TypeFor[GenAIBotThinkingStatusPrimitive](),
-	"GenAIProductItemCardPrimitive":   reflect.TypeFor[GenAIProductItemCardPrimitive](),
-	"GenAIImagePrimitive":             reflect.TypeFor[GenAIImagePrimitive](),
-	"GenAITaskPrimitive":              reflect.TypeFor[GenAITaskPrimitive](),
-	"GenAIReelPrimitive":              reflect.TypeFor[GenAIReelPrimitive](),
-	"GenAIPostPrimitive":              reflect.TypeFor[GenAIPostPrimitive](),
-	"GenAIImaginePrimitive":           reflect.TypeFor[GenAIImaginePrimitive](),
-	"GenAISearchResultPrimitive":      reflect.TypeFor[GenAISearchResultPrimitive](),
-	"FOABloksPrimitive":               reflect.TypeFor[FOABloksPrimitive](),
-	"GenAIDividerPrimitive":           reflect.TypeFor[GenAIDividerPrimitive](),
-	"GenAISpacerPrimitive":            reflect.TypeFor[GenAISpacerPrimitive](),
+	"GenAICodeUXPrimitive":                  reflect.TypeFor[GenAICodeUXPrimitive](),
+	"GenAIMarkdownTextUXPrimitive":          reflect.TypeFor[GenAIMarkdownTextUXPrimitive](),
+	"GenATableUXPrimitive":                  reflect.TypeFor[GenATableUXPrimitive](),
+	"GenAIBotProgressStatusPrimitive":       reflect.TypeFor[GenAIBotProgressStatusPrimitive](),
+	"GenAILatexUXPrimitive":                 reflect.TypeFor[GenAILatexUXPrimitive](),
+	"FOATextPrimitive":                      reflect.TypeFor[FOATextPrimitive](),
+	"GenAIMetadataTextPrimitive":            reflect.TypeFor[GenAIMetadataTextPrimitive](),
+	"GenAIBotThinkingStatusPrimitive":       reflect.TypeFor[GenAIBotThinkingStatusPrimitive](),
+	"GenAIProductItemCardPrimitive":         reflect.TypeFor[GenAIProductItemCardPrimitive](),
+	"GenAIImagePrimitive":                   reflect.TypeFor[GenAIImagePrimitive](),
+	"GenAITaskPrimitive":                    reflect.TypeFor[GenAITaskPrimitive](),
+	"GenAIReelPrimitive":                    reflect.TypeFor[GenAIReelPrimitive](),
+	"GenAIPostPrimitive":                    reflect.TypeFor[GenAIPostPrimitive](),
+	"GenAIImaginePrimitive":                 reflect.TypeFor[GenAIImaginePrimitive](),
+	"GenAISearchResultPrimitive":            reflect.TypeFor[GenAISearchResultPrimitive](),
+	"FOABloksPrimitive":                     reflect.TypeFor[FOABloksPrimitive](),
+	"GenAIDividerPrimitive":                 reflect.TypeFor[GenAIDividerPrimitive](),
+	"GenAISpacerPrimitive":                  reflect.TypeFor[GenAISpacerPrimitive](),
+	"GenAISecureCredentialRequestPrimitive": reflect.TypeFor[GenAISecureCredentialRequestPrimitive](),
 }
 
 var (
@@ -72,27 +73,29 @@ var (
 	_ Primitive = (*FOABloksPrimitive)(nil)
 	_ Primitive = (*GenAIDividerPrimitive)(nil)
 	_ Primitive = (*GenAISpacerPrimitive)(nil)
+	_ Primitive = (*GenAISecureCredentialRequestPrimitive)(nil)
 	_ Primitive = (UnknownPrimitive)(nil)
 )
 
-func (*GenAICodeUXPrimitive) isPrimitive()            {}
-func (*GenAIMarkdownTextUXPrimitive) isPrimitive()    {}
-func (*GenATableUXPrimitive) isPrimitive()            {}
-func (*GenAILatexUXPrimitive) isPrimitive()           {}
-func (*FOATextPrimitive) isPrimitive()                {}
-func (*GenAIMetadataTextPrimitive) isPrimitive()      {}
-func (*GenAIBotThinkingStatusPrimitive) isPrimitive() {}
-func (*GenAIProductItemCardPrimitive) isPrimitive()   {}
-func (*GenAIImagePrimitive) isPrimitive()             {}
-func (*GenAITaskPrimitive) isPrimitive()              {}
-func (*GenAIReelPrimitive) isPrimitive()              {}
-func (*GenAIPostPrimitive) isPrimitive()              {}
-func (*GenAIImaginePrimitive) isPrimitive()           {}
-func (*GenAISearchResultPrimitive) isPrimitive()      {}
-func (*FOABloksPrimitive) isPrimitive()               {}
-func (*GenAIDividerPrimitive) isPrimitive()           {}
-func (*GenAISpacerPrimitive) isPrimitive()            {}
-func (UnknownPrimitive) isPrimitive()                 {}
+func (*GenAICodeUXPrimitive) isPrimitive()                  {}
+func (*GenAIMarkdownTextUXPrimitive) isPrimitive()          {}
+func (*GenATableUXPrimitive) isPrimitive()                  {}
+func (*GenAILatexUXPrimitive) isPrimitive()                 {}
+func (*FOATextPrimitive) isPrimitive()                      {}
+func (*GenAIMetadataTextPrimitive) isPrimitive()            {}
+func (*GenAIBotThinkingStatusPrimitive) isPrimitive()       {}
+func (*GenAIProductItemCardPrimitive) isPrimitive()         {}
+func (*GenAIImagePrimitive) isPrimitive()                   {}
+func (*GenAITaskPrimitive) isPrimitive()                    {}
+func (*GenAIReelPrimitive) isPrimitive()                    {}
+func (*GenAIPostPrimitive) isPrimitive()                    {}
+func (*GenAIImaginePrimitive) isPrimitive()                 {}
+func (*GenAISearchResultPrimitive) isPrimitive()            {}
+func (*FOABloksPrimitive) isPrimitive()                     {}
+func (*GenAIDividerPrimitive) isPrimitive()                 {}
+func (*GenAISpacerPrimitive) isPrimitive()                  {}
+func (*GenAISecureCredentialRequestPrimitive) isPrimitive() {}
+func (UnknownPrimitive) isPrimitive()                       {}
 
 type CodeBlockType string
 
@@ -342,6 +345,51 @@ type GenAISpacerPrimitive struct {
 
 func (p *GenAISpacerPrimitive) String() string {
 	return ""
+}
+
+type SecureCredentialCaptureKind string
+
+const (
+	SecureCredentialCaptureKindCreatePassword   SecureCredentialCaptureKind = "CREATE_PASSWORD"
+	SecureCredentialCaptureKindSignIn           SecureCredentialCaptureKind = "SIGN_IN"
+	SecureCredentialCaptureKindVerificationCode SecureCredentialCaptureKind = "VERIFICATION_CODE"
+)
+
+type SecureCredentialStatus string
+
+const (
+	SecureCredentialStatusPending SecureCredentialStatus = "PENDING"
+)
+
+type SecureCredentialFieldName string
+
+const (
+	SecureCredentialFieldNameUsername         SecureCredentialFieldName = "USERNAME"
+	SecureCredentialFieldNamePassword         SecureCredentialFieldName = "PASSWORD"
+	SecureCredentialFieldNameVerificationCode SecureCredentialFieldName = "VERIFICATION_CODE"
+)
+
+type SecureCredentialField struct {
+	TypeName string                    `json:"__typename,omitempty"`
+	Name     SecureCredentialFieldName `json:"name"`
+	Label    string                    `json:"label"`
+	IsSecret bool                      `json:"is_secret,omitzero"`
+}
+
+type GenAISecureCredentialRequestPrimitive struct {
+	TypeName    string                      `json:"__typename"`
+	RequestID   string                      `json:"request_id"`
+	Title       string                      `json:"title"`
+	Subtitle    string                      `json:"subtitle,omitempty"`
+	Host        string                      `json:"host"`
+	PageURL     string                      `json:"page_url"`
+	CaptureKind SecureCredentialCaptureKind `json:"capture_kind,omitempty"`
+	Status      SecureCredentialStatus      `json:"status,omitempty"`
+	Fields      []*SecureCredentialField    `json:"fields,omitempty"`
+}
+
+func (p *GenAISecureCredentialRequestPrimitive) String() string {
+	return p.Title
 }
 
 type UnknownPrimitive json.RawMessage
