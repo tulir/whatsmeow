@@ -506,6 +506,23 @@ func (cli *Client) RevokeMessage(ctx context.Context, chat types.JID, id types.M
 	return cli.SendMessage(ctx, chat, cli.BuildRevoke(chat, types.EmptyJID, id))
 }
 
+// senderIsOwnUser reports whether sender is one of our own addresses.
+//
+// The user part alone isn't enough: a phone number and a LID are different
+// address spaces, so a sender whose phone number has the same digits as our LID
+// (or whose LID has the same digits as our phone number) is someone else.
+func senderIsOwnUser(sender, ownID, ownLID types.JID) bool {
+	if sender.User == "" {
+		return false
+	}
+	switch sender.Server {
+	case types.HiddenUserServer, types.HostedLIDServer:
+		return !ownLID.IsEmpty() && sender.User == ownLID.User
+	default:
+		return sender.User == ownID.User
+	}
+}
+
 // BuildMessageKey builds a MessageKey object, which is used to refer to previous messages
 // for things such as replies, revocations and reactions.
 func (cli *Client) BuildMessageKey(chat, sender types.JID, id types.MessageID) *waCommon.MessageKey {
@@ -514,7 +531,7 @@ func (cli *Client) BuildMessageKey(chat, sender types.JID, id types.MessageID) *
 		ID:        new(id),
 		RemoteJID: new(chat.String()),
 	}
-	if !sender.IsEmpty() && sender.User != cli.getOwnID().User && sender.User != cli.getOwnLID().User {
+	if !sender.IsEmpty() && !senderIsOwnUser(sender, cli.getOwnID(), cli.getOwnLID()) {
 		key.FromMe = new(false)
 		if chat.Server != types.DefaultUserServer && chat.Server != types.HiddenUserServer && chat.Server != types.MessengerServer {
 			key.Participant = new(sender.ToNonAD().String())
