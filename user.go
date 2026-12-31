@@ -1026,9 +1026,16 @@ func (cli *Client) GetBlocklist(ctx context.Context, dhash string) (*types.Block
 //
 // If a dhash is provided, and it matches the server value, then an updated blocklist will not be returned.
 func (cli *Client) UpdateBlocklist(ctx context.Context, jid types.JID, action events.BlocklistChangeAction, dhash string) (*types.Blocklist, error) {
-	var lidJID, pnJID types.JID
+	jid = jid.ToNonAD()
+	if jid.User == "" {
+		return nil, fmt.Errorf("cannot update blocklist for empty JID %s", jid)
+	}
 
-	if jid.Server == types.DefaultUserServer {
+	var lidJID, pnJID types.JID
+	var displayName string
+
+	switch jid.Server {
+	case types.DefaultUserServer:
 		pnJID = jid
 		lid, err := cli.Store.LIDs.GetLIDForPN(ctx, jid)
 		if err != nil {
@@ -1044,24 +1051,40 @@ func (cli *Client) UpdateBlocklist(ctx context.Context, jid types.JID, action ev
 				return nil, fmt.Errorf("%w: no LID found for %s from server", ErrRecipientNotOnWhatsApp, jid)
 			}
 		}
-		lidJID = lid
-	} else if jid.Server == types.HiddenUserServer {
+		lidJID = lid.ToNonAD()
+	case types.HiddenUserServer:
 		lidJID = jid
 		if action == events.BlocklistChangeActionBlock {
 			pn, err := cli.Store.LIDs.GetPNForLID(ctx, jid)
 			if err != nil {
 				return nil, fmt.Errorf("failed to resolve PN for %s: %w", jid, err)
 			}
-			pnJID = pn
+			pnJID = pn.ToNonAD()
+			if pnJID.IsEmpty() {
+				contact, err := cli.Store.Contacts.GetContact(ctx, jid)
+				if err != nil {
+					cli.Log.Warnf("Failed to get contact info for %s while blocking: %v", jid, err)
+				} else {
+					displayName = contact.RedactedPhone
+				}
+			}
 		}
+	default:
+		return nil, fmt.Errorf("cannot update blocklist for JID %s with unsupported server %s", jid, jid.Server)
 	}
 
 	itemAttrs := waBinary.Attrs{
 		"jid":    lidJID,
 		"action": string(action),
 	}
-	if action == events.BlocklistChangeActionBlock && !pnJID.IsEmpty() {
-		itemAttrs["pn_jid"] = pnJID
+	if action == events.BlocklistChangeActionBlock {
+		if !pnJID.IsEmpty() {
+			itemAttrs["pn_jid"] = pnJID
+		} else if displayName != "" {
+			itemAttrs["display_name"] = displayName
+		} else {
+			itemAttrs["unknown_identifier"] = "true"
+		}
 	}
 	if dhash != "" {
 		itemAttrs["dhash"] = dhash
@@ -1086,6 +1109,12 @@ func (cli *Client) UpdateBlocklist(ctx context.Context, jid types.JID, action ev
 	if dhash != "" && list.AttrGetter().Bool("matched") {
 		return nil, nil
 	}
-	blocklist, _ := cli.parseBlocklist(&list)
-	return blocklist, err
+	blocklist, mappings := cli.parseBlocklist(&list)
+	if len(mappings) > 0 {
+		err = cli.Store.LIDs.PutManyLIDMappings(ctx, mappings)
+		if err != nil {
+			cli.Log.Errorf("Failed to store LID mappings from blocklist update: %v", err)
+		}
+	}
+	return blocklist, nil
 }
