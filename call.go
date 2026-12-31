@@ -10,6 +10,7 @@ import (
 	"context"
 
 	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
@@ -31,11 +32,48 @@ func (cli *Client) handleCallEvent(ctx context.Context, node *waBinary.Node) {
 		CallID:      cag.String("call-id"),
 		GroupJID:    cag.OptionalJIDOrEmpty("group-jid"),
 	}
-	if basicMeta.CallCreator.Server == types.HiddenUserServer {
-		basicMeta.CallCreatorAlt = cag.OptionalJIDOrEmpty("caller_pn")
-	} else {
-		// This may not actually exist
-		basicMeta.CallCreatorAlt = cag.OptionalJIDOrEmpty("caller_lid")
+	callerPN := cag.OptionalJIDOrEmpty("caller_pn")
+	callerLID := cag.OptionalJIDOrEmpty("caller_lid")
+	var lidMappings []store.LIDMapping
+	if cag.OptionalString("username") == "" {
+		if basicMeta.From.Server == types.HiddenUserServer && callerPN.Server == types.DefaultUserServer {
+			lidMappings = append(lidMappings, store.LIDMapping{LID: basicMeta.From.ToNonAD(), PN: callerPN.ToNonAD()})
+		} else if basicMeta.From.Server == types.DefaultUserServer && callerLID.Server == types.HiddenUserServer {
+			lidMappings = append(lidMappings, store.LIDMapping{LID: callerLID.ToNonAD(), PN: basicMeta.From.ToNonAD()})
+		}
+	}
+	for _, infoTag := range []string{"group_info", "call_summary"} {
+		if infoNode, ok := child.GetOptionalChildByTag(infoTag); ok {
+			for _, userNode := range infoNode.GetChildrenByTag("user") {
+				uag := userNode.AttrGetter()
+				userJID := uag.OptionalJIDOrEmpty("jid")
+				userPN := uag.OptionalJIDOrEmpty("user_pn")
+				if userJID.Server == types.HiddenUserServer && userPN.Server == types.DefaultUserServer && uag.OptionalString("username") == "" {
+					lidMappings = append(lidMappings, store.LIDMapping{LID: userJID.ToNonAD(), PN: userPN.ToNonAD()})
+				}
+			}
+		}
+	}
+	if basicMeta.From.ToNonAD() == basicMeta.CallCreator.ToNonAD() {
+		if basicMeta.CallCreator.Server == types.HiddenUserServer {
+			basicMeta.CallCreatorAlt = callerPN
+		} else {
+			basicMeta.CallCreatorAlt = callerLID
+		}
+	} else if basicMeta.CallCreator.Server == types.HiddenUserServer {
+		creatorNonAD := basicMeta.CallCreator.ToNonAD()
+		for _, m := range lidMappings {
+			if m.LID == creatorNonAD {
+				basicMeta.CallCreatorAlt = m.PN
+				break
+			}
+		}
+	}
+	if len(lidMappings) > 0 {
+		err := cli.Store.LIDs.PutManyLIDMappings(ctx, lidMappings)
+		if err != nil {
+			cli.Log.Errorf("Failed to store LID mappings from call event: %v", err)
+		}
 	}
 	switch child.Tag {
 	case "offer":
