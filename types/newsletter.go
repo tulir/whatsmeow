@@ -104,9 +104,33 @@ type NewsletterMetadata struct {
 	ViewerMeta *NewsletterViewerMetadata `json:"viewer_metadata"`
 }
 
+type NewsletterUserSetting struct {
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+
 type NewsletterViewerMetadata struct {
-	Mute NewsletterMuteState `json:"mute"`
-	Role NewsletterRole      `json:"role"`
+	Mute     NewsletterMuteState     `json:"mute"`
+	Role     NewsletterRole          `json:"role"`
+	Settings []NewsletterUserSetting `json:"settings,omitempty"`
+}
+
+func (nvm *NewsletterViewerMetadata) UnmarshalJSON(data []byte) error {
+	type alias NewsletterViewerMetadata
+	var aux alias
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	*nvm = NewsletterViewerMetadata(aux)
+	if nvm.Mute == "" {
+		for _, s := range nvm.Settings {
+			if s.Type == "MUTE_ADMIN_ACTIVITY" {
+				_ = nvm.Mute.UnmarshalText([]byte(s.Value))
+				break
+			}
+		}
+	}
+	return nil
 }
 
 type NewsletterKeyType string
