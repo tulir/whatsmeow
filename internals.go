@@ -599,8 +599,12 @@ func (int *DangerousInternalClient) HandleReceipt(ctx context.Context, node *waB
 	int.c.handleReceipt(ctx, node)
 }
 
-func (int *DangerousInternalClient) HandleGroupedReceipt(partialReceipt events.Receipt, participants *waBinary.Node) (cancelled bool) {
-	return int.c.handleGroupedReceipt(partialReceipt, participants)
+func (int *DangerousInternalClient) StoreStatusReceiptLIDMapping(ctx context.Context, receipt *events.Receipt) {
+	int.c.storeStatusReceiptLIDMapping(ctx, receipt)
+}
+
+func (int *DangerousInternalClient) HandleGroupedReceipt(ctx context.Context, partialReceipt events.Receipt, participants *waBinary.Node) (cancelled bool) {
+	return int.c.handleGroupedReceipt(ctx, partialReceipt, participants)
 }
 
 func (int *DangerousInternalClient) ParseReceipt(node *waBinary.Node) (*events.Receipt, []waBinary.Node, error) {
