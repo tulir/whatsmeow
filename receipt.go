@@ -29,9 +29,10 @@ func (cli *Client) handleReceipt(ctx context.Context, node *waBinary.Node) {
 	} else if participants != nil {
 		defer cli.maybeDeferredAck(ctx, node)(&cancelled)
 		for _, pcp := range participants {
-			cancelled = cli.handleGroupedReceipt(*receipt, &pcp)
+			cancelled = cli.handleGroupedReceipt(ctx, *receipt, &pcp)
 		}
 	} else {
+		cli.storeStatusReceiptLIDMapping(ctx, receipt)
 		if receipt.Type == types.ReceiptTypeRetry {
 			// Ack happens inside the retry receipt handler
 			cli.backgroundIfAsyncAck(func() {
@@ -44,7 +45,20 @@ func (cli *Client) handleReceipt(ctx context.Context, node *waBinary.Node) {
 	}
 }
 
-func (cli *Client) handleGroupedReceipt(partialReceipt events.Receipt, participants *waBinary.Node) (cancelled bool) {
+func (cli *Client) storeStatusReceiptLIDMapping(ctx context.Context, receipt *events.Receipt) {
+	if receipt.Chat != types.StatusBroadcastJID ||
+		receipt.Sender.Server != types.HiddenUserServer || receipt.Sender.User == "" ||
+		receipt.SenderAlt.Server != types.DefaultUserServer || receipt.SenderAlt.User == "" {
+		return
+	}
+	if existingPN, err := cli.Store.LIDs.GetPNForLID(ctx, receipt.Sender); err != nil {
+		cli.Log.Warnf("Failed to check existing phone number for LID %s: %v", receipt.Sender, err)
+	} else if existingPN.IsEmpty() {
+		cli.StoreLIDPNMapping(ctx, receipt.Sender, receipt.SenderAlt)
+	}
+}
+
+func (cli *Client) handleGroupedReceipt(ctx context.Context, partialReceipt events.Receipt, participants *waBinary.Node) (cancelled bool) {
 	pag := participants.AttrGetter()
 	messageID := cmp.Or(pag.OptionalString("key"), pag.OptionalString("message_id"))
 	partialReceipt.MessageIDs = []types.MessageID{messageID}
@@ -60,10 +74,15 @@ func (cli *Client) handleGroupedReceipt(partialReceipt events.Receipt, participa
 		}
 		receipt.Timestamp = ag.UnixTime("t")
 		receipt.MessageSource.Sender = ag.JID("jid")
+		receipt.MessageSource.SenderAlt = ag.OptionalJIDOrEmpty("participant_pn")
+		if !receipt.MessageSource.SenderAlt.IsEmpty() && receipt.MessageSource.SenderAlt.Device == 0 {
+			receipt.MessageSource.SenderAlt.Device = receipt.MessageSource.Sender.Device
+		}
 		if !ag.OK() {
 			cli.Log.Warnf("Failed to parse user node %s in grouped receipt: %v", &child, ag.Error())
 			continue
 		}
+		cli.storeStatusReceiptLIDMapping(ctx, &receipt)
 		cancelled = cli.dispatchEvent(&receipt) || cancelled
 	}
 	return
