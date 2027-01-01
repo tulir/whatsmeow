@@ -905,20 +905,25 @@ func (cli *Client) parseGroupChange(node *waBinary.Node) (*events.GroupInfo, []s
 	var lidPairs []store.LIDMapping
 	for _, child := range node.GetChildren() {
 		cag := child.AttrGetter()
-		if child.Tag == "add" || child.Tag == "remove" || child.Tag == "promote" || child.Tag == "demote" {
+		if child.Tag == "add" || child.Tag == "remove" || child.Tag == "promote" || child.Tag == "demote" || child.Tag == "modify" {
 			evt.PrevParticipantVersionID = cag.OptionalString("prev_v_id")
 			evt.ParticipantVersionID = cag.OptionalString("v_id")
 		}
+		var childLIDPairs []store.LIDMapping
 		switch child.Tag {
 		case "add":
 			evt.JoinReason = cag.OptionalString("reason")
-			evt.Join, lidPairs = parseParticipantList(&child)
+			evt.Join, childLIDPairs = parseParticipantList(&child)
 		case "remove":
-			evt.Leave, lidPairs = parseParticipantList(&child)
+			evt.Leave, childLIDPairs = parseParticipantList(&child)
 		case "promote":
-			evt.Promote, lidPairs = parseParticipantList(&child)
+			evt.Promote, childLIDPairs = parseParticipantList(&child)
 		case "demote":
-			evt.Demote, lidPairs = parseParticipantList(&child)
+			evt.Demote, childLIDPairs = parseParticipantList(&child)
+		case "modify":
+			var modified []types.JID
+			modified, childLIDPairs = parseParticipantList(&child)
+			evt.Modify = append(evt.Modify, modified...)
 		case "locked":
 			evt.Locked = &types.GroupLocked{IsLocked: true}
 		case "unlocked":
@@ -1017,12 +1022,19 @@ func (cli *Client) parseGroupChange(node *waBinary.Node) (*events.GroupInfo, []s
 		if !cag.OK() {
 			return nil, nil, fmt.Errorf("group change %s element doesn't contain required attributes: %w", child.Tag, cag.Error())
 		}
+		lidPairs = append(lidPairs, childLIDPairs...)
 	}
 	return &evt, lidPairs, nil
 }
 
 func (cli *Client) updateGroupParticipantCache(evt *events.GroupInfo) {
 	// TODO can the addressing mode change here?
+	if len(evt.Modify) > 0 {
+		cli.groupCacheLock.Lock()
+		delete(cli.groupCache, evt.JID)
+		cli.groupCacheLock.Unlock()
+		return
+	}
 	if len(evt.Join) == 0 && len(evt.Leave) == 0 && len(evt.Promote) == 0 && len(evt.Demote) == 0 && evt.Announce == nil {
 		return
 	}
