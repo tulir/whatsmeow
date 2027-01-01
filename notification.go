@@ -518,6 +518,88 @@ func (cli *Client) handleStatusNotification(ctx context.Context, node *waBinary.
 	})
 }
 
+func isPlainUserJID(jid types.JID, server string) bool {
+	return jid.Server == server && jid.User != "" && jid.Device == 0 && jid.RawAgent == 0 && jid.Integrator == 0
+}
+
+func (cli *Client) evictUserDevicesCache(ctx context.Context, jids ...types.JID) {
+	var toEvict []types.JID
+	for _, jid := range jids {
+		jid = jid.ToNonAD()
+		if jid.IsEmpty() {
+			continue
+		}
+		toEvict = append(toEvict, jid)
+		if cli.Store != nil && cli.Store.LIDs != nil {
+			if alt, err := cli.Store.GetAltJID(ctx, jid); err == nil && !alt.IsEmpty() {
+				toEvict = append(toEvict, alt.ToNonAD())
+			}
+		}
+	}
+	if len(toEvict) == 0 {
+		return
+	}
+	cli.userDevicesCacheLock.Lock()
+	for _, jid := range toEvict {
+		delete(cli.userDevicesCache, jid)
+	}
+	cli.userDevicesCacheLock.Unlock()
+}
+
+func (cli *Client) handleContactsNotification(ctx context.Context, node *waBinary.Node) (cancelled bool) {
+	ag := node.AttrGetter()
+	from := ag.JID("from")
+	ts := ag.UnixTime("t")
+	if !ag.OK() {
+		cli.Log.Warnf("Ignoring contacts notification with invalid attributes: %v", ag.Error())
+		return false
+	}
+	for _, child := range node.GetChildren() {
+		switch child.Tag {
+		case "modify":
+			if from != types.ServerJID {
+				cli.Log.Warnf("Ignoring contacts modify notification from unexpected sender %s", from)
+				return false
+			}
+			cag := child.AttrGetter()
+			evt := &events.ContactNumberChange{
+				OldPN:     cag.JID("old"),
+				NewPN:     cag.JID("new"),
+				OldLID:    cag.OptionalJIDOrEmpty("old_lid"),
+				NewLID:    cag.OptionalJIDOrEmpty("new_lid"),
+				Timestamp: ts,
+			}
+			if !cag.OK() {
+				cli.Log.Warnf("Ignoring contacts modify notification with invalid attributes: %v", cag.Error())
+				continue
+			}
+			if !isPlainUserJID(evt.OldPN, types.DefaultUserServer) || !isPlainUserJID(evt.NewPN, types.DefaultUserServer) ||
+				(!evt.OldLID.IsEmpty() && !isPlainUserJID(evt.OldLID, types.HiddenUserServer)) ||
+				(!evt.NewLID.IsEmpty() && !isPlainUserJID(evt.NewLID, types.HiddenUserServer)) {
+				cli.Log.Warnf("Ignoring contacts modify notification with unexpected JIDs: %s", &child)
+				continue
+			}
+			cli.evictUserDevicesCache(ctx, evt.OldPN, evt.NewPN, evt.OldLID, evt.NewLID)
+			if cli.Store != nil && cli.Store.LIDs != nil {
+				if !evt.OldLID.IsEmpty() && !evt.NewLID.IsEmpty() && evt.OldLID != evt.NewLID && evt.OldPN != evt.NewPN {
+					existingPN, pnErr := cli.Store.LIDs.GetPNForLID(ctx, evt.OldLID)
+					existingLID, lidErr := cli.Store.LIDs.GetLIDForPN(ctx, evt.OldPN)
+					if pnErr == nil && lidErr == nil && existingPN.IsEmpty() && existingLID.IsEmpty() {
+						cli.StoreLIDPNMapping(ctx, evt.OldLID, evt.OldPN)
+					}
+				}
+				if !evt.NewLID.IsEmpty() {
+					cli.StoreLIDPNMapping(ctx, evt.NewLID, evt.NewPN)
+				}
+			}
+			cancelled = cli.dispatchEvent(evt) || cancelled
+		default:
+			cli.Log.Debugf("Unhandled contacts notification child tag %s", child.Tag)
+		}
+	}
+	return
+}
+
 func (cli *Client) handleNotification(ctx context.Context, node *waBinary.Node) {
 	var cancelled bool
 	defer cli.maybeDeferredAck(ctx, node)(&cancelled)
@@ -548,6 +630,20 @@ func (cli *Client) handleNotification(ctx context.Context, node *waBinary.Node) 
 		if err != nil {
 			cli.Log.Errorf("Failed to parse group notification: %v", err)
 		} else {
+			if groupInfo, ok := evt.(*events.GroupInfo); ok && len(groupInfo.Modify) > 0 {
+				toEvict := make([]types.JID, 0, len(groupInfo.Modify)+len(lidPairs)*2+2)
+				if groupInfo.Sender != nil {
+					toEvict = append(toEvict, *groupInfo.Sender)
+				}
+				if groupInfo.SenderPN != nil {
+					toEvict = append(toEvict, *groupInfo.SenderPN)
+				}
+				toEvict = append(toEvict, groupInfo.Modify...)
+				for _, pair := range lidPairs {
+					toEvict = append(toEvict, pair.LID, pair.PN)
+				}
+				cli.evictUserDevicesCache(ctx, toEvict...)
+			}
 			err = cli.Store.LIDs.PutManyLIDMappings(ctx, lidPairs)
 			if err != nil {
 				cli.Log.Errorf("Failed to store LID mappings from group notification: %v", err)
@@ -558,6 +654,8 @@ func (cli *Client) handleNotification(ctx context.Context, node *waBinary.Node) 
 			}
 			cancelled = cli.dispatchEvent(evt)
 		}
+	case "contacts":
+		cancelled = cli.handleContactsNotification(ctx, node)
 	case "picture":
 		cli.handlePictureNotification(ctx, node)
 	case "mediaretry":

@@ -499,6 +499,14 @@ func (int *DangerousInternalClient) HandleStatusNotification(ctx context.Context
 	int.c.handleStatusNotification(ctx, node)
 }
 
+func (int *DangerousInternalClient) EvictUserDevicesCache(ctx context.Context, jids ...types.JID) {
+	int.c.evictUserDevicesCache(ctx, jids...)
+}
+
+func (int *DangerousInternalClient) HandleContactsNotification(ctx context.Context, node *waBinary.Node) (cancelled bool) {
+	return int.c.handleContactsNotification(ctx, node)
+}
+
 func (int *DangerousInternalClient) HandleNotification(ctx context.Context, node *waBinary.Node) {
 	int.c.handleNotification(ctx, node)
 }

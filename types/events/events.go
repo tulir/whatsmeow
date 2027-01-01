@@ -554,6 +554,7 @@ type GroupInfo struct {
 
 	Promote        []types.JID // Users who were promoted to admins
 	Demote         []types.JID // Users who were demoted to normal users
+	Modify         []types.JID // New JIDs of users who changed their phone number (Sender is the old JID)
 	Suspended      bool        // whether the group is suspended
 	Unsuspended    bool        // whether the group is unsuspended
 	UnknownChanges []*waBinary.Node
@@ -585,6 +586,16 @@ type IdentityChange struct {
 	// Implicit will be set to true if the event was triggered by an untrusted identity error,
 	// rather than an identity change notification from the server.
 	Implicit bool
+}
+
+// ContactNumberChange is emitted when a contact changes their phone number.
+// OldLID and NewLID may be empty if the notification did not include them.
+type ContactNumberChange struct {
+	OldPN     types.JID
+	NewPN     types.JID
+	OldLID    types.JID
+	NewLID    types.JID
+	Timestamp time.Time
 }
 
 // PrivacySettings is emitted when the user changes their privacy settings.
