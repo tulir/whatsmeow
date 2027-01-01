@@ -112,18 +112,17 @@ func (cli *Client) NewsletterSendReaction(ctx context.Context, jid types.JID, se
 }
 
 const (
-	queryFetchNewsletter           = "6563316087068696"
-	queryFetchNewsletterDehydrated = "7272540469429201"
-	queryRecommendedNewsletters    = "7263823273662354" // variables -> input -> {limit: 20, country_codes: [string]}, output: xwa2_newsletters_recommended
-	queryNewslettersDirectory      = "6190824427689257" // variables -> input -> {view: "RECOMMENDED", limit: 50, start_cursor: base64, filters: {country_codes: [string]}}
-	querySubscribedNewsletters     = "6388546374527196" // variables -> empty, output: xwa2_newsletter_subscribed
-	queryNewsletterSubscribers     = "9800646650009898" // variables -> input -> {newsletter_id, count}, output: xwa2_newsletter_subscribers -> subscribers -> edges
-	mutationMuteNewsletter         = "6274038279359549" // variables -> {newsletter_id, updates->{description, settings}}, output: xwa2_newsletter_update -> NewsletterMetadata without viewer meta
-	mutationUnmuteNewsletter       = "6068417879924485"
-	mutationUpdateNewsletter       = "7150902998257522"
-	mutationCreateNewsletter       = "6234210096708695"
-	mutationUnfollowNewsletter     = "6392786840836363"
-	mutationFollowNewsletter       = "9926858900719341"
+	queryFetchNewsletter                = "27456920720571478"
+	queryFetchNewsletterDehydrated      = "26944199458535748"
+	queryRecommendedNewsletters         = "25806748772361516"
+	queryNewslettersDirectory           = "26125047313831973"
+	querySubscribedNewsletters          = "25399611239711790"
+	queryNewsletterSubscribers          = "27472091235714801"
+	mutationUpdateNewsletterUserSetting = "31938993655691868"
+	mutationUpdateNewsletter            = "24250201037901610"
+	mutationCreateNewsletter            = "25149874324715067"
+	mutationUnfollowNewsletter          = "9767147403369991"
+	mutationFollowNewsletter            = "24404358912487870"
 
 	// desktop & mobile
 	queryFetchNewsletterDesktop        = "9779843322044422"
@@ -138,8 +137,13 @@ const (
 	mutationFollowNewsletterDesktop    = "8621797084555037"
 )
 
+func isDesktopPayload(cli *Client) bool {
+	payload := cli.Store.GetClientPayload()
+	return payload.GetUserAgent().GetPlatform() == waWa6.ClientPayload_UserAgent_MACOS || payload.GetWebInfo() == nil
+}
+
 func convertQueryID(cli *Client, queryID string) string {
-	if payload := cli.Store.GetClientPayload(); payload.GetUserAgent().Platform == waWa6.ClientPayload_UserAgent_MACOS.Enum() || payload.GetWebInfo() == nil {
+	if isDesktopPayload(cli) {
 		switch queryID {
 		case queryFetchNewsletter:
 			return queryFetchNewsletterDesktop
@@ -149,10 +153,6 @@ func convertQueryID(cli *Client, queryID string) string {
 			return querySubscribedNewslettersDesktop
 		case queryNewsletterSubscribers:
 			return queryNewsletterSubscribersDesktop
-		case mutationMuteNewsletter:
-			return mutationMuteNewsletterDesktop
-		case mutationUnmuteNewsletter:
-			return mutationUnmuteNewsletterDesktop
 		case mutationUpdateNewsletter:
 			return mutationUpdateNewsletterDesktop
 		case mutationCreateNewsletter:
@@ -247,12 +247,18 @@ type respGetNewsletterInfo struct {
 }
 
 func (cli *Client) getNewsletterInfo(ctx context.Context, input map[string]any, fetchViewerMeta bool) (*types.NewsletterMetadata, error) {
-	data, err := cli.sendMexIQ(ctx, queryFetchNewsletter, map[string]any{
+	vars := map[string]any{
 		"fetch_creation_time":   true,
 		"fetch_full_image":      true,
 		"fetch_viewer_metadata": fetchViewerMeta,
 		"input":                 input,
-	})
+	}
+	if !isDesktopPayload(cli) {
+		vars["fetch_wamo_sub"] = false
+		vars["fetch_status_metadata"] = false
+		vars["fetch_pinned_messages"] = false
+	}
+	data, err := cli.sendMexIQ(ctx, queryFetchNewsletter, vars)
 	var respData respGetNewsletterInfo
 	if data != nil {
 		jsonErr := json.Unmarshal(data, &respData)
@@ -289,7 +295,12 @@ type respGetSubscribedNewsletters struct {
 
 // GetSubscribedNewsletters gets the info of all newsletters that you're joined to.
 func (cli *Client) GetSubscribedNewsletters(ctx context.Context) ([]*types.NewsletterMetadata, error) {
-	data, err := cli.sendMexIQ(ctx, querySubscribedNewsletters, map[string]any{})
+	vars := map[string]any{}
+	if !isDesktopPayload(cli) {
+		vars["fetch_wamo_sub"] = false
+		vars["fetch_status_metadata"] = false
+	}
+	data, err := cli.sendMexIQ(ctx, querySubscribedNewsletters, vars)
 	var respData respGetSubscribedNewsletters
 	if data != nil {
 		jsonErr := json.Unmarshal(data, &respData)
@@ -312,8 +323,12 @@ type respCreateNewsletter struct {
 
 // CreateNewsletter creates a new WhatsApp channel.
 func (cli *Client) CreateNewsletter(ctx context.Context, params CreateNewsletterParams) (*types.NewsletterMetadata, error) {
+	varKey := "input"
+	if isDesktopPayload(cli) {
+		varKey = "newsletter_input"
+	}
 	resp, err := cli.sendMexIQ(ctx, mutationCreateNewsletter, map[string]any{
-		"newsletter_input": &params,
+		varKey: &params,
 	})
 	if err != nil {
 		return nil, err
@@ -349,12 +364,26 @@ func (cli *Client) AcceptTOSNotice(ctx context.Context, noticeID, stage string) 
 
 // NewsletterToggleMute changes the mute status of a newsletter.
 func (cli *Client) NewsletterToggleMute(ctx context.Context, jid types.JID, mute bool) error {
-	query := mutationUnmuteNewsletter
-	if mute {
-		query = mutationMuteNewsletter
+	if isDesktopPayload(cli) {
+		query := mutationUnmuteNewsletterDesktop
+		if mute {
+			query = mutationMuteNewsletterDesktop
+		}
+		_, err := cli.sendMexIQ(ctx, query, map[string]any{
+			"newsletter_id": jid.String(),
+		})
+		return err
 	}
-	_, err := cli.sendMexIQ(ctx, query, map[string]any{
-		"newsletter_id": jid.String(),
+	value := "OFF"
+	if mute {
+		value = "ON"
+	}
+	_, err := cli.sendMexIQ(ctx, mutationUpdateNewsletterUserSetting, map[string]any{
+		"input": map[string]any{
+			"newsletter_id": jid.String(),
+			"type":          "MUTE_ADMIN_ACTIVITY",
+			"value":         value,
+		},
 	})
 	return err
 }
